@@ -1,4 +1,4 @@
-# wotlk-login-screen
+# WotLK Login Screen
 
 A cleaner login screen for the World of Warcraft 3.3.5a client. It remembers your accounts and their passwords, can log you in on its own, and lets you pick the background.
 
