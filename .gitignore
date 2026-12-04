@@ -1,0 +1,37 @@
+# Claude Code working files, local to the dev machine.
+CLAUDE.md
+.claude/
+
+# Local secrets and private keys.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Operating systems.
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+ehthumbs.db
+$RECYCLE.BIN/
+.directory
+
+# Editors and IDEs.
+.vscode/
+.idea/
+.zed/
+*.swp
+*.swo
+*.swn
+*~
+
+# Backups and temporary files.
+*.bak
+*.tmp
+*.orig
+
+# Release archives built by package.sh, and the XML scripts extracted for luacheck.
+dist/
+build/
