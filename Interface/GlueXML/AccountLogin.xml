@@ -69,6 +69,48 @@
 		</PushedTexture>
 	</Button>
 
+	<Button name="AccountLoginAccountListButtonTemplate" virtual="true">
+		<Size x="150" y="20"/>
+		<Frames>
+			<Button name="$parentRemove">
+				<Size x="20" y="20"/>
+				<Anchors>
+					<Anchor point="LEFT" relativePoint="RIGHT">
+						<Offset>
+							<AbsDimension x="2" y="0"/>
+						</Offset>
+					</Anchor>
+				</Anchors>
+				<Scripts>
+					<OnClick>
+						PlaySound("igMainMenuOptionCheckBoxOff");
+						AccountLogin_RemoveSavedAccount(self:GetParent():GetID());
+					</OnClick>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Down"/>
+				<HighlightTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Highlight" alphaMode="ADD"/>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnClick>
+				AccountLogin_SelectSavedAccount(self:GetID());
+			</OnClick>
+		</Scripts>
+		<ButtonText>
+			<Anchors>
+				<Anchor point="LEFT">
+					<Offset>
+						<AbsDimension x="4" y="0"/>
+					</Offset>
+				</Anchor>
+			</Anchors>
+		</ButtonText>
+		<NormalFont style="GlueFontNormalSmall"/>
+		<HighlightFont style="GlueFontHighlightSmall"/>
+		<HighlightTexture file="Interface\PaperDollInfoFrame\UI-Character-Tab-Highlight" alphaMode="ADD"/>
+	</Button>
+
 	<Frame name="AccountLoginUIResetFrame" toplevel="true" frameStrata="DIALOG" hidden="true">
 		<Size x="1" y="1"/>
 		<Anchors>
@@ -189,20 +231,107 @@
 								self:HighlightText();
 							</OnEditFocusGained>
 							<OnTextChanged>
-								-- Another account name: forget the saved one, and its password with it
-								local accountName = GetSavedAccountName();
-								if ( accountName ~= "" and accountName ~= self:GetText() ) then
-									SetSavedAccountName("");
-									AccountLoginSaveAccountName:SetChecked(false);
-									AccountLogin_UpdateRememberBoxes(AccountLoginSaveAccountName);
-								end
+								AccountLogin_OnAccountNameChanged();
 							</OnTextChanged>
+							<OnKeyDown>
+								if ( key == "UP" ) then
+									AccountLogin_CycleSavedAccount(-1);
+								elseif ( key == "DOWN" ) then
+									AccountLogin_CycleSavedAccount(1);
+								end
+							</OnKeyDown>
 						</Scripts>
 						<FontString inherits="GlueEditBoxFont"/>
 						<TextInsets>
 							<AbsInset left="12" right="5" bottom="5"/>
 						</TextInsets>
 					</EditBox>
+					<Button name="AccountLoginAccountListToggle" hidden="true">
+						<Size x="24" y="24"/>
+						<Anchors>
+							<Anchor point="LEFT" relativeTo="AccountLoginAccountEdit" relativePoint="RIGHT">
+								<Offset>
+									<AbsDimension x="-2" y="2"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_ToggleAccountList();
+							</OnClick>
+						</Scripts>
+						<NormalTexture file="Interface\ChatFrame\UI-ChatIcon-ScrollDown-Up"/>
+						<PushedTexture file="Interface\ChatFrame\UI-ChatIcon-ScrollDown-Down"/>
+						<DisabledTexture file="Interface\ChatFrame\UI-ChatIcon-ScrollDown-Disabled"/>
+						<HighlightTexture file="Interface\Buttons\UI-Common-MouseHilight" alphaMode="ADD"/>
+					</Button>
+					<Frame name="AccountLoginAccountList" frameStrata="DIALOG" hidden="true">
+						<Size x="200" y="40"/>
+						<Anchors>
+							<Anchor point="TOP" relativeTo="AccountLoginAccountEdit" relativePoint="BOTTOM">
+								<Offset>
+									<AbsDimension x="0" y="8"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Backdrop bgFile="Interface\Tooltips\UI-Tooltip-Background" edgeFile="Interface\Glues\Common\Glue-Tooltip-Border" tile="true">
+							<BackgroundInsets>
+								<AbsInset left="10" right="5" top="4" bottom="9"/>
+							</BackgroundInsets>
+							<TileSize>
+								<AbsValue val="16"/>
+							</TileSize>
+							<EdgeSize>
+								<AbsValue val="16"/>
+							</EdgeSize>
+						</Backdrop>
+						<Frames>
+							<Button name="$parentButton1" inherits="AccountLoginAccountListButtonTemplate" id="1">
+								<Anchors>
+									<Anchor point="TOPLEFT">
+										<Offset>
+											<AbsDimension x="14" y="-8"/>
+										</Offset>
+									</Anchor>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton2" inherits="AccountLoginAccountListButtonTemplate" id="2">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton1" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton3" inherits="AccountLoginAccountListButtonTemplate" id="3">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton2" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton4" inherits="AccountLoginAccountListButtonTemplate" id="4">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton3" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton5" inherits="AccountLoginAccountListButtonTemplate" id="5">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton4" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton6" inherits="AccountLoginAccountListButtonTemplate" id="6">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton5" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton7" inherits="AccountLoginAccountListButtonTemplate" id="7">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton6" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+							<Button name="$parentButton8" inherits="AccountLoginAccountListButtonTemplate" id="8">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeTo="$parentButton7" relativePoint="BOTTOMLEFT"/>
+								</Anchors>
+							</Button>
+						</Frames>
+					</Frame>
 					<EditBox name="AccountLoginPasswordEdit" letters="16" password="1">
 						<Size x="200" y="37"/>
 						<Anchors>
@@ -356,9 +485,27 @@
 						</Anchors>
 						<Layers>
 							<Layer level="ARTWORK">
-								<FontString name="$parentText" inherits="GlueFontHighlightSmall" text="AUTO_LOGIN_STATUS" setAllPoints="true"/>
+								<FontString name="$parentText" inherits="GlueFontHighlightSmall" setAllPoints="true"/>
 							</Layer>
 						</Layers>
+						<Frames>
+							<Button name="$parentCancel" inherits="GlueButtonSmallTemplateBlue" text="CANCEL">
+								<Size x="130" y="42"/>
+								<Anchors>
+									<Anchor point="LEFT" relativeTo="AccountLoginLoginButton" relativePoint="RIGHT">
+										<Offset>
+											<AbsDimension x="-6" y="0"/>
+										</Offset>
+									</Anchor>
+								</Anchors>
+								<Scripts>
+									<OnClick>
+										PlaySound("gsTitleOptionOK");
+										AccountLoginAutoLoginStatus:Hide();
+									</OnClick>
+								</Scripts>
+							</Button>
+						</Frames>
 						<Scripts>
 							<OnUpdate>
 								AccountLogin_AutoLoginOnUpdate(self, elapsed);
@@ -451,6 +598,31 @@
 								PlaySound("gsTitleOptions");
 								OptionsSelectFrame:Show();
 							</OnClick>
+						</Scripts>
+					</Button>
+					<Button name="AccountLoginBackgroundButton" inherits="GlueButtonSmallTemplateBlue">
+						<Anchors>
+							<Anchor point="BOTTOM" relativeTo="OptionsButton" relativePoint="TOP">
+								<Offset>
+									<AbsDimension x="0" y="-2"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_CycleBackground();
+							</OnClick>
+							<OnEnter>
+								if ( GlueTooltip_SetOwner and GlueTooltip_SetText ) then
+									GlueTooltip_SetOwner(self);
+									GlueTooltip_SetText(BACKGROUND_TOOLTIP);
+								end
+							</OnEnter>
+							<OnLeave>
+								if ( GlueTooltip ) then
+									GlueTooltip:Hide();
+								end
+							</OnLeave>
 						</Scripts>
 					</Button>
 					<Button name="AccountLoginCommunityButton" inherits="GlueButtonSmallTemplateBlue" text="COMMUNITY_SITE">
@@ -567,13 +739,6 @@
 							</Anchor>
 						</Anchors>
 						<Scripts>
-							<OnLoad>
-								if ( GetSavedAccountName() ~= "" ) then
-									self:SetChecked(1);
-								else
-									self:SetChecked(0);
-								end
-							</OnLoad>
 							<OnClick>
 								if ( self:GetChecked() ) then
 									PlaySound("igMainMenuOptionCheckBoxOff");
@@ -601,13 +766,6 @@
 							</Anchor>
 						</Anchors>
 						<Scripts>
-							<OnLoad>
-								if ( GetSavedAccountList() ~= "" ) then
-									self:SetChecked(1);
-								else
-									self:SetChecked(0);
-								end
-							</OnLoad>
 							<OnClick>
 								if ( self:GetChecked() ) then
 									PlaySound("igMainMenuOptionCheckBoxOff");
@@ -635,13 +793,6 @@
 							</Anchor>
 						</Anchors>
 						<Scripts>
-							<OnLoad>
-								if ( select(2, AccountLogin_GetSavedPassword()) ) then
-									self:SetChecked(1);
-								else
-									self:SetChecked(0);
-								end
-							</OnLoad>
 							<OnClick>
 								if ( self:GetChecked() ) then
 									PlaySound("igMainMenuOptionCheckBoxOff");

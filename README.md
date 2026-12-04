@@ -1,6 +1,6 @@
 # wotlk-login-screen
 
-A cleaner login screen for the World of Warcraft 3.3.5a client. It remembers your password and can log you in on its own.
+A cleaner login screen for the World of Warcraft 3.3.5a client. It remembers your accounts and their passwords, can log you in on its own, and lets you pick the background.
 
 ![The login screen with its Remember Password and Log In Automatically checkboxes](docs/screenshot.jpg)
 
@@ -8,21 +8,33 @@ A cleaner login screen for the World of Warcraft 3.3.5a client. It remembers you
 
 ### Remember your password
 
-Two checkboxes join "Remember Account Name" under the Login button. "Remember Password" fills in your password the next time you start the game, and "Log In Automatically" logs you in one second after the screen appears.
+Two checkboxes join "Remember Account Name" under the Login button. "Remember Password" fills in your password the next time you start the game, and "Log In Automatically" logs you in a few seconds after the screen appears.
 
-Each box needs the one above it. Checking "Log In Automatically" checks the other two, and unchecking "Remember Account Name" clears all three along with the saved password. Typing a different account name forgets the saved password too.
+Each box needs the one above it. Checking "Log In Automatically" checks the other two, unchecking "Remember Password" clears the saved password and the automatic login, and unchecking "Remember Account Name" forgets the account along with its password.
+
+### Several accounts
+
+Each account you log in with while "Remember Account Name" is checked joins a list of up to eight, the last one used first. The arrow next to the account field opens the list: pick an account and its name, saved password, and checkboxes fill in. Typing a saved name does the same, and so do Up and Down in the account field, which step through the list. The cross at the end of a row takes that account off the list, along with its password.
+
+Only one account logs in automatically, so checking the box for one account unchecks it for the others. That account comes up when the game starts, even if you last logged in with another one.
 
 ### Automatic login
 
-While the automatic login waits, a line above the Login button says so. Press Escape or hold Shift to stay on the login screen this time; the box stays checked for the next launch. The game tries only once per launch, so a wrong password or a server that's down can't send it into a loop.
+While the automatic login waits, a line above the Login button names the account and counts down the seconds, with a Cancel button next to it. Cancel, Escape, or Shift keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
 
-To wait longer or shorter than one second, change `AUTO_LOGIN_DELAY` near the top of `Data/Interface/GlueXML/AccountLogin.lua`.
+If the server refuses the password, the login screen forgets it and turns the automatic login off, so the next launch doesn't try the same wrong password again. Some servers lock an account after a few failed logins.
+
+To wait longer or shorter than three seconds, change `AUTO_LOGIN_DELAY` near the top of `Data/Interface/GlueXML/AccountLogin.lua`.
+
+### Choose the background
+
+A button above Options switches the login screen between the three backgrounds that ship with the client: Lich King, Burning Crusade, and Classic, each with its own logo and music. The fourth setting, Random, picks one at each launch and never shows the same one twice in a row. The music carries over to the character screens.
 
 ### A cleaner screen
 
 - The account field reads "Account Name" instead of "Battle.net Account Name", without the "Enter your email address" hint, since private servers use plain account names.
 - When your account name is already filled in, the cursor starts in the password field, so Enter is enough to log in.
-- The buttons that only open Blizzard web pages are gone (Manage Account, Community Site, Credits, Terms of Use), and so are the Blizzard logo, the copyright line, and the "Show Launcher" checkbox. Options and Cinematics sit together above Quit.
+- The buttons that only open Blizzard web pages are gone (Manage Account, Community Site, Credits, Terms of Use), and so are the Blizzard logo, the copyright line, and the "Show Launcher" checkbox. The background button, Options, and Cinematics sit together above Quit.
 - The new labels follow the client's language: English, French, German, Spanish, Russian, Korean, or Chinese.
 
 ## Install
@@ -37,7 +49,9 @@ To uninstall, delete the two files or put your backups back.
 
 ## Where your password is stored
 
-The login screen can't write files of its own, so the password goes into a setting the client already saves in `WTF/Config.wtf`: `accountList`, which Blizzard used for Battle.net game accounts. It's stored there in plain text, and anyone who can open that file can read it. Keep your `WTF` folder to yourself, and use a password you don't use anywhere else.
+The login screen can't write files of its own, so the saved accounts, their passwords, and the background go into a setting the client already saves in `WTF/Config.wtf`: `accountList`, which Blizzard used for Battle.net game accounts. Passwords are stored there in plain text, and anyone who can open that file can read them. Keep your `WTF` folder to yourself, and use passwords you don't use anywhere else.
+
+The client writes `Config.wtf` when it saves its settings, so a change made on the login screen may be lost if you quit the game without logging in.
 
 ## Development
 
@@ -52,7 +66,7 @@ xmllint --noout --schema tests/schema/UI.xsd Interface/GlueXML/*.xml
 shellcheck package.sh
 ```
 
-The Python script copies the Lua embedded in the XML into `build/` with the XML's line numbers, so luacheck lints it along with `AccountLogin.lua`. The client's globals are listed once, in `.luarc.json`, which both luacheck and your editor's Lua language server read. The tests cover the saved password, the linked checkboxes, and the labels; LuaJIT runs them too. `tests/schema/UI.xsd` is Blizzard's UI schema for 3.3.5a.
+The Python script copies the Lua embedded in the XML into `build/` with the XML's line numbers, so luacheck lints it along with `AccountLogin.lua`. The client's globals are listed once, in `.luarc.json`, which both luacheck and your editor's Lua language server read. The tests cover the saved accounts, the linked checkboxes, the refused password, the background choice, and the labels; LuaJIT runs them too. `tests/schema/UI.xsd` is Blizzard's UI schema for 3.3.5a.
 
 `./package.sh 1.0.0` builds the release zip from the `v1.0.0` tag. Pushing a `v*` tag runs the checks, then publishes the release with that zip and the matching section of the CHANGELOG. Dependabot keeps the GitHub Actions up to date.
 

@@ -1,8 +1,15 @@
--- Tests for the saved password, the auto-login flag, the three linked checkboxes, and the labels.
+-- Tests for the saved accounts, the linked checkboxes, the refused password, the background choice and the labels.
 -- Runs outside the game with Lua 5.1 or LuaJIT, from the repo root:
 --   lua5.1 tests/remember_boxes_test.lua
 
 local SOURCE = "Interface/GlueXML/AccountLogin.lua";
+
+local function readHead()
+	local file = assert(io.open(SOURCE, "r"));
+	local source = file:read("*a");
+	file:close();
+	return assert(source:match("^(.-)\nfunction AccountLogin_OnLoad"), "AccountLogin_OnLoad not found");
+end
 
 local function checkbox(checked)
 	return {
@@ -13,24 +20,43 @@ local function checkbox(checked)
 end
 
 -- Loads the top of AccountLogin.lua, where the new code lives, against stand-ins for the client.
-local function load(locale, saved)
-	local env = { string = string, select = select };
+-- saved is the accountList setting, accountName the saved account name.
+local function load(locale, saved, accountName)
+	local env = {
+		string = string, math = math, select = select, ipairs = ipairs, type = type, tonumber = tonumber,
+		random = function(n) return n; end,
+	};
+	env._G = env;
+	env.LOGIN_UNKNOWN_ACCOUNT = "<html>The information you have entered is not valid.</html>";
+	env.LOGIN_SERVER_DOWN = "Login Server Down";
 	env.GetCVar = function() return locale; end
 	env.GetSavedAccountList = function() return env.saved; end
 	env.SetSavedAccountList = function(value) env.saved = value; end
+	env.GetSavedAccountName = function() return env.accountName; end
+	env.SetSavedAccountName = function(value) env.accountName = value; end
 	env.saved = saved or "";
+	env.accountName = accountName or "";
 	env.AccountLoginSaveAccountName = checkbox(false);
 	env.AccountLoginSavePassword = checkbox(false);
 	env.AccountLoginAutoLogin = checkbox(false);
 	env.AccountLoginAutoLoginStatus = { shown = true, Hide = function(self) self.shown = false; end };
+	env.AccountLoginPasswordEdit = {
+		text = "",
+		GetText = function(self) return self.text; end,
+		SetText = function(self, text) self.text = text; end,
+	};
+	-- Like the client, changing the name field runs its OnTextChanged script
+	env.AccountLoginAccountEdit = {
+		text = "",
+		GetText = function(self) return self.text; end,
+		SetText = function(self, text) self.text = text; env.AccountLogin_OnAccountNameChanged(); end,
+	};
+	env.AccountLogin_UpdateAccountList = function() end;
 
-	local file = assert(io.open(SOURCE, "r"));
-	local source = file:read("*a");
-	file:close();
-	local head = assert(source:match("^(.-)\nfunction AccountLogin_OnLoad"), "AccountLogin_OnLoad not found");
-	local chunk = assert(loadstring(head, "=" .. SOURCE));
+	local chunk = assert(loadstring(readHead(), "=" .. SOURCE));
 	setfenv(chunk, env);
 	chunk();
+	env.AccountLogin_LoadStore();
 	return env;
 end
 
@@ -47,6 +73,17 @@ local function boxes(env)
 		.. (env.AccountLoginAutoLogin.checked and "A" or "-");
 end
 
+-- Types a name and a password, sets the boxes ("NPA" for all three, "N--" for the name only),
+-- then clicks the login button: AccountLogin_Login without the call to the server.
+local function login(env, name, password, checked)
+	env.AccountLoginAccountEdit:SetText(name);
+	env.AccountLoginPasswordEdit:SetText(password);
+	env.AccountLoginSaveAccountName.checked = (checked:sub(1, 1) == "N");
+	env.AccountLoginSavePassword.checked = (checked:sub(2, 2) == "P");
+	env.AccountLoginAutoLogin.checked = (checked:sub(3, 3) == "A");
+	env.AccountLogin_RememberLogin(name, password);
+end
+
 local tests = {};
 local function test(name, fn) tests[#tests + 1] = { name = name, fn = fn }; end
 
@@ -56,43 +93,112 @@ local function equal(actual, expected, what)
 	end
 end
 
-test("reads a password saved before the auto-login flag existed", function()
-	local env = load("enUS", "hunter2");
-	local password, autoLogin = env.AccountLogin_GetSavedPassword();
-	equal(password, "hunter2", "password");
-	equal(autoLogin, false, "auto-login");
+-- Saved accounts
+
+test("reads the password saved by version 1.0.0", function()
+	local env = load("enUS", "hunter2", "Main");
+	local account = env.AccountLogin_GetSavedAccounts()[1];
+	equal(account.name, "Main", "name");
+	equal(account.password, "hunter2", "password");
+	equal(account.auto, false, "auto-login");
 end)
 
-test("stores and reads the auto-login flag", function()
-	local env = load("enUS");
-	env.AccountLogin_SavePassword("hunter2", 1);
-	equal(env.saved, "autologin:hunter2", "saved value");
-	local password, autoLogin = env.AccountLogin_GetSavedPassword();
-	equal(password, "hunter2", "password");
-	equal(autoLogin, true, "auto-login");
+test("reads the auto-login flag saved by version 1.0.0", function()
+	local env = load("enUS", "autologin:hunter2", "Main");
+	equal(env.AccountLogin_GetAutoLoginAccount().password, "hunter2", "password");
 end)
 
-test("never stores the flag without a password", function()
+test("ignores a 1.0.0 password saved without its account name", function()
+	local env = load("enUS", "hunter2", "");
+	equal(#env.AccountLogin_GetSavedAccounts(), 0, "accounts");
+end)
+
+test("stores names and passwords with any character", function()
 	local env = load("enUS");
-	env.AccountLogin_SavePassword("", 1);
+	login(env, "Main", "a|b,c%d:é ", "NP-");
+	local reloaded = load("enUS", env.saved, env.accountName);
+	equal(reloaded.AccountLogin_GetSavedAccounts()[1].password, "a|b,c%d:é ", "password");
+end)
+
+test("keeps the last used account first and at most eight", function()
+	local env = load("enUS");
+	for i = 1, 10 do
+		login(env, "Alt" .. i, "", "N--");
+	end
+	login(env, "ALT5", "", "N--");
+	local accounts = env.AccountLogin_GetSavedAccounts();
+	equal(#accounts, 8, "accounts");
+	equal(accounts[1].name, "ALT5", "first account");
+	equal(accounts[2].name, "Alt10", "second account");
+	equal(accounts[8].name, "Alt3", "last account");
+	equal(env.accountName, "ALT5", "saved account name");
+end)
+
+test("doesn't save an account when Remember Account Name is unchecked", function()
+	local env = load("enUS", "WLS1|A=,Main,", "Main");
+	login(env, "Main", "hunter2", "---");
+	equal(#env.AccountLogin_GetSavedAccounts(), 0, "accounts");
+	equal(env.accountName, "", "saved account name");
 	equal(env.saved, "", "saved value");
 end)
 
+test("only one account logs in automatically", function()
+	local env = load("enUS");
+	login(env, "Main", "hunter2", "NPA");
+	login(env, "Alt", "secret", "NPA");
+	equal(env.AccountLogin_GetAutoLoginAccount().name, "Alt", "auto-login account");
+	equal(env.saved, "WLS1|A=a,Alt,secret|A=,Main,hunter2", "saved value");
+end)
+
+test("logging in another account by hand keeps the automatic one", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	login(env, "Alt", "secret", "N--");
+	equal(env.AccountLogin_GetAutoLoginAccount().name, "Main", "auto-login account");
+end)
+
+test("never logs in automatically without a password", function()
+	local env = load("enUS", "WLS1|A=a,Main,", "Main");
+	equal(env.AccountLogin_GetAutoLoginAccount(), nil, "auto-login account");
+end)
+
+-- The name field and the checkboxes
+
+test("typing a saved account name fills in its password and checkboxes", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2|A=,Alt,", "Main");
+	env.AccountLoginAccountEdit:SetText("main");
+	equal(env.AccountLoginPasswordEdit.text, "hunter2", "password");
+	equal(boxes(env), "NPA", "boxes");
+	env.AccountLoginAccountEdit:SetText("Alt");
+	equal(env.AccountLoginPasswordEdit.text, "", "password");
+	equal(boxes(env), "N--", "boxes");
+end)
+
+test("typing a new name takes the saved password out", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLoginAutoLoginStatus.shown = true;
+	env.AccountLoginAccountEdit:SetText("Mai");
+	equal(env.AccountLoginPasswordEdit.text, "", "password");
+	equal(boxes(env), "N--", "boxes");
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env.saved, "WLS1|A=a,Main,hunter2", "saved value");
+end)
+
 test("checking auto-login checks the two boxes above and flags the saved password", function()
-	local env = load("enUS", "hunter2");
+	local env = load("enUS", "WLS1|A=,Main,hunter2", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
 	click(env, "AccountLoginAutoLogin");
 	equal(boxes(env), "NPA", "boxes");
-	equal(env.saved, "autologin:hunter2", "saved value");
+	equal(env.saved, "WLS1|A=a,Main,hunter2", "saved value");
 end)
 
 test("unchecking auto-login keeps the password and stops a pending login", function()
-	local env = load("enUS", "autologin:hunter2");
-	env.AccountLoginSaveAccountName.checked = true;
-	env.AccountLoginSavePassword.checked = true;
-	env.AccountLoginAutoLogin.checked = true;
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLoginAutoLoginStatus.shown = true;
 	click(env, "AccountLoginAutoLogin");
 	equal(boxes(env), "NP-", "boxes");
-	equal(env.saved, "hunter2", "saved value");
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value");
 	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
 end)
 
@@ -103,29 +209,130 @@ test("checking remember password checks the account name", function()
 end)
 
 test("unchecking remember password erases it and turns off auto-login", function()
-	local env = load("enUS", "autologin:hunter2");
-	env.AccountLoginSaveAccountName.checked = true;
-	env.AccountLoginSavePassword.checked = true;
-	env.AccountLoginAutoLogin.checked = true;
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
 	click(env, "AccountLoginSavePassword");
 	equal(boxes(env), "N--", "boxes");
-	equal(env.saved, "", "saved value");
+	equal(env.saved, "WLS1|A=,Main,", "saved value");
 end)
 
-test("unchecking the account name unchecks everything and erases the password", function()
-	local env = load("enUS", "autologin:hunter2");
-	env.AccountLoginSaveAccountName.checked = true;
-	env.AccountLoginSavePassword.checked = true;
-	env.AccountLoginAutoLogin.checked = true;
+test("unchecking the account name forgets that account only", function()
+	local env = load("enUS", "WLS1|D=tbc|A=a,Main,hunter2|A=,Alt,", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
 	click(env, "AccountLoginSaveAccountName");
 	equal(boxes(env), "---", "boxes");
-	equal(env.saved, "", "saved value");
+	equal(env.saved, "WLS1|D=tbc|A=,Alt,", "saved value");
+	equal(env.accountName, "", "saved account name");
 end)
+
+test("Up and Down go through the saved accounts and start over at either end", function()
+	local env = load("enUS", "WLS1|A=,Main,|A=,Alt,|A=,Third,", "Main");
+	env.AccountLoginAccountEdit:SetText("Alt");
+	env.AccountLogin_CycleSavedAccount(1);
+	equal(env.AccountLoginAccountEdit.text, "Third", "after Down");
+	env.AccountLogin_CycleSavedAccount(1);
+	equal(env.AccountLoginAccountEdit.text, "Main", "after Down at the end");
+	env.AccountLogin_CycleSavedAccount(-1);
+	equal(env.AccountLoginAccountEdit.text, "Third", "after Up at the start");
+end)
+
+test("Up and Down from a name that isn't saved start at either end", function()
+	local env = load("enUS", "WLS1|A=,Main,|A=,Alt,", "Main");
+	env.AccountLoginAccountEdit:SetText("Someone");
+	env.AccountLogin_CycleSavedAccount(1);
+	equal(env.AccountLoginAccountEdit.text, "Main", "after Down");
+	env.AccountLoginAccountEdit:SetText("Someone");
+	env.AccountLogin_CycleSavedAccount(-1);
+	equal(env.AccountLoginAccountEdit.text, "Alt", "after Up");
+end)
+
+test("the cross forgets the account in the name field", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2|A=,Alt,", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLogin_RemoveSavedAccount(1);
+	equal(env.saved, "WLS1|A=,Alt,", "saved value");
+	equal(env.accountName, "", "saved account name");
+	equal(boxes(env), "---", "boxes");
+	equal(env.AccountLoginPasswordEdit.text, "", "password");
+end)
+
+test("the cross on another account leaves the name field alone", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2|A=,Alt,", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLogin_RemoveSavedAccount(2);
+	equal(env.saved, "WLS1|A=a,Main,hunter2", "saved value");
+	equal(boxes(env), "NPA", "boxes");
+	equal(env.AccountLoginPasswordEdit.text, "hunter2", "password");
+end)
+
+-- Refused password
+
+test("a refused password is forgotten", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	login(env, "Main", "hunter2", "NPA");
+	equal(env.AccountLogin_IsLoginRefused("OKAY", env.LOGIN_UNKNOWN_ACCOUNT), true, "refused");
+	env.AccountLogin_OnLoginRefused("Main");
+	equal(env.saved, "WLS1|A=,Main,", "saved value");
+	equal(boxes(env), "N--", "boxes");
+	equal(env.AccountLoginPasswordEdit.text, "", "password");
+end)
+
+test("the refusal is recognized by its key too", function()
+	local env = load("enUS");
+	equal(env.AccountLogin_IsLoginRefused("LOGIN_INCORRECT_PASSWORD"), true, "refused");
+end)
+
+test("a server that's down isn't a refused password", function()
+	local env = load("enUS");
+	equal(env.AccountLogin_IsLoginRefused("OKAY", env.LOGIN_SERVER_DOWN), false, "refused");
+	equal(env.AccountLogin_IsLoginRefused(nil, 3), false, "refused");
+end)
+
+-- Background
+
+test("random never shows the same background twice in a row", function()
+	local env = load("enUS");
+	for _, last in ipairs({ "wotlk", "tbc", "classic" }) do
+		for n = 1, 2 do
+			env.random = function() return n; end
+			local key = env.AccountLogin_PickBackground("random", last);
+			if ( key == last ) then
+				error("random gave " .. key .. " again", 0);
+			end
+		end
+	end
+end)
+
+test("the background button goes through the four choices", function()
+	local env = load("enUS");
+	local choice, seen = "wotlk", {};
+	for _ = 1, 4 do
+		choice = env.AccountLogin_NextBackgroundChoice(choice);
+		seen[#seen + 1] = choice;
+	end
+	equal(table.concat(seen, " "), "tbc classic random wotlk", "choices");
+end)
+
+test("a random background is remembered for the next launch", function()
+	local env = load("enUS", "WLS1|D=random|L=wotlk|A=,Main,", "Main");
+	local key = env.AccountLogin_ChooseBackground();
+	equal(env.saved, "WLS1|D=random|L=" .. key .. "|A=,Main,", "saved value");
+end)
+
+test("an unknown background falls back to Wrath of the Lich King", function()
+	local env = load("enUS", "WLS1|D=cataclysm");
+	equal(env.AccountLogin_ChooseBackground(), "wotlk", "background");
+	equal(env.AccountLogin_GetBackgroundLabel("random"), "Random", "label");
+end)
+
+-- Labels
 
 test("labels follow the client language", function()
 	local env = load("frFR");
 	equal(env.SAVE_PASSWORD, "Se souvenir du mot de passe", "SAVE_PASSWORD");
 	equal(env.AUTO_LOGIN_LABEL, "Connexion automatique", "AUTO_LOGIN_LABEL");
+	equal(string.format(env.AUTO_LOGIN_STATUS, "MAIN", 3), "Connexion à MAIN dans 3...", "AUTO_LOGIN_STATUS");
+	equal(env.AccountLogin_GetBackgroundLabel("random"), "Aléatoire", "background label");
 end)
 
 test("labels fall back to English", function()
@@ -134,12 +341,18 @@ test("labels fall back to English", function()
 	equal(env.AUTO_LOGIN_LABEL, "Log In Automatically", "AUTO_LOGIN_LABEL");
 end)
 
+test("every countdown text takes the account name, then the seconds", function()
+	for _, locale in ipairs({ "deDE", "enUS", "esES", "esMX", "frFR", "koKR", "ruRU", "zhCN", "zhTW" }) do
+		local text = string.format(load(locale).AUTO_LOGIN_STATUS, "MAIN", 7);
+		if ( not text:find("MAIN", 1, true) or not text:find("7", 1, true) ) then
+			error(locale .. ": " .. text, 0);
+		end
+	end
+end)
+
 test("a string already defined by the client wins", function()
-	local env = { string = string, GetCVar = function() return "frFR"; end, SAVE_PASSWORD = "From the client" };
-	local file = assert(io.open(SOURCE, "r"));
-	local head = file:read("*a"):match("^(.-)\nfunction AccountLogin_OnLoad");
-	file:close();
-	local chunk = assert(loadstring(head));
+	local env = { string = string, math = math, ipairs = ipairs, GetCVar = function() return "frFR"; end, SAVE_PASSWORD = "From the client" };
+	local chunk = assert(loadstring(readHead()));
 	setfenv(chunk, env);
 	chunk();
 	equal(env.SAVE_PASSWORD, "From the client", "SAVE_PASSWORD");

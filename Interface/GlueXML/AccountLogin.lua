@@ -33,17 +33,18 @@ local AUTO_LOGIN_STRINGS = {
 };
 AUTO_LOGIN_LABEL = AUTO_LOGIN_STRINGS[LOCALE] or "Log In Automatically";
 
+-- %s is the account name and %d the seconds left, in that order: the client's format takes no %1$s.
 local AUTO_LOGIN_STATUS_STRINGS = {
-	deDE = "Automatischer Login... Esc zum Abbrechen",
-	esES = "Conectando... Esc para cancelar",
-	esMX = "Conectando... Esc para cancelar",
-	frFR = "Connexion automatique... Échap pour annuler",
-	koKR = "자동 접속 중... 취소하려면 Esc",
-	ruRU = "Вход... Esc для отмены",
-	zhCN = "正在自动登录... 按 Esc 取消",
-	zhTW = "正在自動登入... 按 Esc 取消",
+	deDE = "Login als %s in %d...",
+	esES = "Conectando como %s en %d...",
+	esMX = "Conectando como %s en %d...",
+	frFR = "Connexion à %s dans %d...",
+	koKR = "%s 계정으로 %d초 후 자동 접속...",
+	ruRU = "Вход как %s через %d...",
+	zhCN = "%s 将在 %d 秒后自动登录...",
+	zhTW = "%s 將在 %d 秒後自動登入...",
 };
-AUTO_LOGIN_STATUS = AUTO_LOGIN_STATUS_STRINGS[LOCALE] or "Logging in... Press Escape to cancel";
+AUTO_LOGIN_STATUS = AUTO_LOGIN_STATUS_STRINGS[LOCALE] or "Logging in as %s in %d...";
 
 -- Private servers take a plain account name, not a Battle.net one.
 -- Locales missing from this list keep the client's own label.
@@ -60,27 +61,226 @@ local ACCOUNT_NAME_STRINGS = {
 	zhTW = "帳號",
 };
 
--- The password is kept in the accountList setting, unused on private servers.
--- A prefix marks it when the auto-login checkbox is on.
-local AUTO_LOGIN_PREFIX = "autologin:";
+local BACKGROUND_RANDOM_STRINGS = {
+	deDE = "Zufällig",
+	esES = "Aleatorio",
+	esMX = "Aleatorio",
+	frFR = "Aléatoire",
+	koKR = "무작위",
+	ruRU = "Случайно",
+	zhCN = "随机",
+	zhTW = "隨機",
+};
 
-function AccountLogin_GetSavedPassword()
-	local saved = GetSavedAccountList();
-	if ( string.sub(saved, 1, #AUTO_LOGIN_PREFIX) == AUTO_LOGIN_PREFIX ) then
-		return string.sub(saved, #AUTO_LOGIN_PREFIX + 1), true;
-	end
-	return saved, false;
+local BACKGROUND_TOOLTIP_STRINGS = {
+	deDE = "Hintergrund des Anmeldebildschirms. Klicken zum Wechseln.",
+	esES = "Fondo de la pantalla de conexión. Haz clic para cambiarlo.",
+	esMX = "Fondo de la pantalla de conexión. Haz clic para cambiarlo.",
+	frFR = "Décor de l'écran de connexion. Cliquez pour en changer.",
+	koKR = "로그인 화면 배경입니다. 클릭하면 바뀝니다.",
+	ruRU = "Фон экрана входа. Нажмите, чтобы сменить.",
+	zhCN = "登录界面背景。点击切换。",
+	zhTW = "登入畫面背景。點擊切換。",
+};
+BACKGROUND_TOOLTIP = BACKGROUND_TOOLTIP_STRINGS[LOCALE] or "Login screen background. Click to change it.";
+
+-- The three login screens of the 3.3.5a client, each with its logo and music. They share the scene
+-- settings of AccountLogin.xml: the 1.12, 2.4.3 and 3.3.5a clients all use that fog, and 3.3.5a
+-- shows the Classic scene with its glow too, for streaming trial accounts.
+local BACKGROUNDS = {
+	wotlk = {
+		label = "Lich King",
+		model = "Interface\\Glues\\Models\\UI_MainMenu_Northrend\\UI_MainMenu_Northrend.m2",
+		logo = "Interface\\Glues\\Common\\Glues-WoW-WotLKLogo",
+		music = "GS_LichKing",
+	},
+	tbc = {
+		label = "Burning Crusade",
+		model = "Interface\\Glues\\Models\\UI_MainMenu_BurningCrusade\\UI_MainMenu_BurningCrusade.m2",
+		logo = "Interface\\Glues\\Common\\Glues-WoW-BCLogo",
+		music = "GS_BurningCrusade",
+	},
+	classic = {
+		label = "Classic",
+		model = "Interface\\Glues\\Models\\UI_MainMenu\\UI_MainMenu.m2",
+		logo = "Interface\\Glues\\Common\\Glues-WoW-Logo",
+		music = "GS_Retail",
+	},
+};
+local BACKGROUND_CHOICES = { "wotlk", "tbc", "classic", "random" };
+
+-- Everything this screen keeps goes into the accountList setting, the only one free on the login screen:
+-- Blizzard used it for Battle.net game accounts, which private servers don't have. The value looks like
+--   WLS1|D=random|L=tbc|A=a,MAIN,hunter2|A=,ALT,
+-- D is the background choice and L the background shown last. Each A is a remembered account, the last
+-- used first: flags ("a" for the one that logs in automatically), account name, then password (empty if
+-- not saved). Names and passwords are %-escaped, so they never contain "|" or ",".
+local STORE_PREFIX = "WLS1";
+-- AccountLogin.xml has this many rows in the account list.
+MAX_SAVED_ACCOUNTS = 8;
+
+local store = { accounts = {} };
+
+local function escape(text)
+	return (string.gsub(text, "[^%w_%.%-@]", function(c) return string.format("%%%02X", string.byte(c)); end));
 end
 
-function AccountLogin_SavePassword(password, autoLogin)
-	if ( password ~= "" and autoLogin ) then
-		SetSavedAccountList(AUTO_LOGIN_PREFIX .. password);
+local function unescape(text)
+	return (string.gsub(text, "%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)); end));
+end
+
+function AccountLogin_LoadStore()
+	local saved = GetSavedAccountList() or "";
+	store = { accounts = {} };
+	if ( string.sub(saved, 1, #STORE_PREFIX + 1) == STORE_PREFIX .. "|" ) then
+		for field in string.gmatch(string.sub(saved, #STORE_PREFIX + 2), "[^|]+") do
+			local key, value = string.match(field, "^(%u)=(.*)$");
+			if ( key == "D" and (BACKGROUNDS[value] or value == "random") ) then
+				store.background = value;
+			elseif ( key == "L" and BACKGROUNDS[value] ) then
+				store.lastBackground = value;
+			elseif ( key == "A" and #store.accounts < MAX_SAVED_ACCOUNTS ) then
+				local flags, name, password = string.match(value, "^(%l*),([^,]*),([^,]*)$");
+				if ( name and name ~= "" ) then
+					password = unescape(password);
+					store.accounts[#store.accounts + 1] = {
+						name = unescape(name),
+						password = password,
+						auto = (string.find(flags, "a", 1, true) ~= nil and password ~= ""),
+					};
+				end
+			end
+		end
 	else
-		SetSavedAccountList(password);
+		-- Version 1.0.0 kept only the password of the saved account name, after "autologin:" for the automatic login.
+		local name = GetSavedAccountName() or "";
+		if ( name ~= "" ) then
+			local password, auto = saved, false;
+			if ( string.sub(saved, 1, 10) == "autologin:" ) then
+				password, auto = string.sub(saved, 11), true;
+			end
+			store.accounts[1] = { name = name, password = password, auto = (auto and password ~= "") };
+		end
+	end
+	return store;
+end
+
+function AccountLogin_SaveStore()
+	local value = STORE_PREFIX;
+	if ( store.background ) then
+		value = value .. "|D=" .. store.background;
+	end
+	if ( store.lastBackground ) then
+		value = value .. "|L=" .. store.lastBackground;
+	end
+	for _, account in ipairs(store.accounts) do
+		value = value .. "|A=" .. (account.auto and "a" or "") .. "," .. escape(account.name) .. "," .. escape(account.password);
+	end
+	if ( value == STORE_PREFIX ) then
+		value = "";
+	end
+	SetSavedAccountList(value);
+end
+
+function AccountLogin_GetSavedAccounts()
+	return store.accounts;
+end
+
+-- Account names don't depend on case.
+local function findAccount(name)
+	if ( not name or name == "" ) then
+		return nil;
+	end
+	local upper = string.upper(name);
+	for index, account in ipairs(store.accounts) do
+		if ( string.upper(account.name) == upper ) then
+			return account, index;
+		end
+	end
+	return nil;
+end
+
+local function removeAccountAt(index)
+	local accounts = store.accounts;
+	for i = index, #accounts - 1 do
+		accounts[i] = accounts[i + 1];
+	end
+	accounts[#accounts] = nil;
+end
+
+function AccountLogin_RememberAccount(name)
+	local account, index = findAccount(name);
+	if ( index ) then
+		removeAccountAt(index);
+	end
+	account = account or { password = "", auto = false };
+	account.name = name;
+	local accounts = store.accounts;
+	for i = math.min(#accounts, MAX_SAVED_ACCOUNTS - 1), 1, -1 do
+		accounts[i + 1] = accounts[i];
+	end
+	for i = #accounts, MAX_SAVED_ACCOUNTS + 1, -1 do
+		accounts[i] = nil;
+	end
+	accounts[1] = account;
+	return account;
+end
+
+function AccountLogin_ForgetAccount(name)
+	local _, index = findAccount(name);
+	if ( index ) then
+		removeAccountAt(index);
+	end
+end
+
+-- Only one account logs in automatically, and only with its password saved.
+function AccountLogin_SetAutoLogin(account, on)
+	if ( on and account.password ~= "" ) then
+		for _, other in ipairs(store.accounts) do
+			other.auto = false;
+		end
+		account.auto = true;
+	else
+		account.auto = false;
+	end
+end
+
+function AccountLogin_GetAutoLoginAccount()
+	for _, account in ipairs(store.accounts) do
+		if ( account.auto ) then
+			return account;
+		end
+	end
+	return nil;
+end
+
+-- The saved account whose name is in the name field, if any. The checkboxes show its settings.
+local shownAccount;
+
+function AccountLogin_OnAccountNameChanged()
+	local account = findAccount(AccountLoginAccountEdit:GetText());
+	if ( account == shownAccount ) then
+		return;
+	end
+	-- Leaving a saved account: its password doesn't go with the new name
+	if ( shownAccount and AccountLoginPasswordEdit:GetText() == shownAccount.password ) then
+		AccountLoginPasswordEdit:SetText("");
+	end
+	shownAccount = account;
+	AccountLoginAutoLoginStatus:Hide();
+	if ( account ) then
+		AccountLoginSaveAccountName:SetChecked(1);
+		AccountLoginSavePassword:SetChecked(account.password ~= "" and 1 or false);
+		AccountLoginAutoLogin:SetChecked(account.auto and 1 or false);
+		AccountLoginPasswordEdit:SetText(account.password);
+	else
+		AccountLoginSavePassword:SetChecked(false);
+		AccountLoginAutoLogin:SetChecked(false);
 	end
 end
 
 -- Each checkbox needs the one above it: auto-login needs the password, which needs the account name.
+-- A click applies at once to the saved account in the name field. A new account is saved when it logs in.
 function AccountLogin_UpdateRememberBoxes(clicked)
 	if ( clicked:GetChecked() ) then
 		if ( clicked == AccountLoginAutoLogin ) then
@@ -99,29 +299,227 @@ function AccountLogin_UpdateRememberBoxes(clicked)
 	if ( not AccountLoginAutoLogin:GetChecked() ) then
 		AccountLoginAutoLoginStatus:Hide();
 	end
-	if ( AccountLoginSavePassword:GetChecked() ) then
-		AccountLogin_SavePassword((AccountLogin_GetSavedPassword()), AccountLoginAutoLogin:GetChecked());
+
+	local account = shownAccount;
+	if ( not account ) then
+		return;
+	end
+	if ( not AccountLoginSaveAccountName:GetChecked() ) then
+		AccountLogin_ForgetAccount(account.name);
+		if ( string.upper(GetSavedAccountName() or "") == string.upper(account.name) ) then
+			SetSavedAccountName("");
+		end
+		shownAccount = nil;
 	else
-		SetSavedAccountList("");
+		if ( not AccountLoginSavePassword:GetChecked() ) then
+			account.password = "";
+		end
+		AccountLogin_SetAutoLogin(account, AccountLoginAutoLogin:GetChecked());
+	end
+	AccountLogin_SaveStore();
+	AccountLogin_UpdateAccountList();
+end
+
+-- Saves what the checkboxes ask for when the login starts. The password is saved before the server
+-- answers; if the server refuses it, AccountLogin_OnLoginRefused takes it back.
+function AccountLogin_RememberLogin(name, password)
+	if ( name == "" ) then
+		return;
+	end
+	if ( AccountLoginSaveAccountName:GetChecked() ) then
+		SetSavedAccountName(name);
+		local account = AccountLogin_RememberAccount(name);
+		account.password = AccountLoginSavePassword:GetChecked() and password or "";
+		AccountLogin_SetAutoLogin(account, AccountLoginAutoLogin:GetChecked());
+		shownAccount = account;
+	else
+		SetSavedAccountName("");
+		AccountLogin_ForgetAccount(name);
+		shownAccount = nil;
+	end
+	AccountLogin_SaveStore();
+end
+
+-- The client's messages for a refused account name or password.
+-- TrinityCore and AzerothCore answer a wrong password with the unknown account message.
+local LOGIN_REFUSED = { "LOGIN_UNKNOWN_ACCOUNT", "LOGIN_INCORRECT_PASSWORD", "LOGIN_UNKNOWN_ACCOUNT_PIN" };
+
+function AccountLogin_IsLoginRefused(...)
+	for i = 1, select("#", ...) do
+		local text = select(i, ...);
+		if ( type(text) == "string" ) then
+			for _, key in ipairs(LOGIN_REFUSED) do
+				if ( text == key or text == _G[key] ) then
+					return true;
+				end
+			end
+		end
+	end
+	return false;
+end
+
+-- The account name of the login in progress, until the screen closes.
+local loginAccountName;
+
+-- A refused password is forgotten, so the next launch doesn't try it again:
+-- servers that lock an account after a few failed logins would end up locking it.
+function AccountLogin_OnLoginRefused(name)
+	local account = findAccount(name);
+	if ( not account or account.password == "" ) then
+		return;
+	end
+	account.password = "";
+	account.auto = false;
+	AccountLogin_SaveStore();
+	if ( account == shownAccount ) then
+		AccountLoginSavePassword:SetChecked(false);
+		AccountLoginAutoLogin:SetChecked(false);
+		AccountLoginPasswordEdit:SetText("");
 	end
 end
 
--- Seconds before the automatic login; Escape or Shift cancels it.
-AUTO_LOGIN_DELAY = 1;
+function AccountLogin_CycleSavedAccount(step)
+	local count = #store.accounts;
+	if ( count == 0 ) then
+		return;
+	end
+	local _, index = findAccount(AccountLoginAccountEdit:GetText());
+	if ( index ) then
+		index = (index - 1 + step) % count + 1;
+	else
+		index = (step > 0) and 1 or count;
+	end
+	-- The name field's OnTextChanged fills in the password and the checkboxes
+	AccountLoginAccountEdit:SetText(store.accounts[index].name);
+end
+
+function AccountLogin_RemoveSavedAccount(index)
+	local account = store.accounts[index];
+	if ( not account ) then
+		return;
+	end
+	removeAccountAt(index);
+	if ( string.upper(GetSavedAccountName() or "") == string.upper(account.name) ) then
+		SetSavedAccountName("");
+	end
+	if ( account == shownAccount ) then
+		shownAccount = nil;
+		AccountLoginSaveAccountName:SetChecked(false);
+		AccountLoginSavePassword:SetChecked(false);
+		AccountLoginAutoLogin:SetChecked(false);
+		AccountLoginAutoLoginStatus:Hide();
+		if ( AccountLoginPasswordEdit:GetText() == account.password ) then
+			AccountLoginPasswordEdit:SetText("");
+		end
+	end
+	AccountLogin_SaveStore();
+	AccountLogin_UpdateAccountList();
+end
+
+-- Seconds before the automatic login. The Cancel button, Escape or Shift stops it.
+AUTO_LOGIN_DELAY = 3;
 local autoLoginTried = false;
 
+function AccountLogin_StartAutoLogin(name)
+	local status = AccountLoginAutoLoginStatus;
+	status.name = name;
+	status.remaining = AUTO_LOGIN_DELAY;
+	status.seconds = math.ceil(AUTO_LOGIN_DELAY);
+	AccountLoginAutoLoginStatusText:SetFormattedText(AUTO_LOGIN_STATUS, name, status.seconds);
+	status:Show();
+end
+
 function AccountLogin_AutoLoginOnUpdate(self, elapsed)
+	if ( IsShiftKeyDown and IsShiftKeyDown() ) then
+		self:Hide();
+		return;
+	end
 	self.remaining = self.remaining - elapsed;
 	if ( self.remaining > 0 ) then
+		local seconds = math.ceil(self.remaining);
+		if ( seconds ~= self.seconds ) then
+			self.seconds = seconds;
+			AccountLoginAutoLoginStatusText:SetFormattedText(AUTO_LOGIN_STATUS, self.name, seconds);
+		end
 		return;
 	end
 	self:Hide();
-	if ( IsShiftKeyDown and IsShiftKeyDown() ) then
-		return;
-	end
 	if ( AccountLoginUI:IsShown() and not GlueDialog:IsShown() and not TOSFrame:IsShown() ) then
 		AccountLogin_Login();
 	end
+end
+
+function AccountLogin_PickBackground(choice, last)
+	if ( BACKGROUNDS[choice] ) then
+		return choice;
+	elseif ( choice ~= "random" ) then
+		return "wotlk";
+	end
+	local keys = {};
+	for _, key in ipairs(BACKGROUND_CHOICES) do
+		if ( BACKGROUNDS[key] and key ~= last ) then
+			keys[#keys + 1] = key;
+		end
+	end
+	return keys[random(#keys)];
+end
+
+function AccountLogin_NextBackgroundChoice(choice)
+	for index, key in ipairs(BACKGROUND_CHOICES) do
+		if ( key == choice ) then
+			return BACKGROUND_CHOICES[index % #BACKGROUND_CHOICES + 1];
+		end
+	end
+	return BACKGROUND_CHOICES[2];
+end
+
+function AccountLogin_GetBackgroundLabel(choice)
+	if ( BACKGROUNDS[choice] ) then
+		return BACKGROUNDS[choice].label;
+	elseif ( choice == "random" ) then
+		return BACKGROUND_RANDOM_STRINGS[LOCALE] or "Random";
+	end
+	return BACKGROUNDS.wotlk.label;
+end
+
+-- Picks the background of this launch. For "random", keeps which one came up, so that the next launch differs.
+function AccountLogin_ChooseBackground()
+	local key = AccountLogin_PickBackground(store.background, store.lastBackground);
+	if ( store.background == "random" ) then
+		store.lastBackground = key;
+		AccountLogin_SaveStore();
+	end
+	return key;
+end
+
+-- The background shown now. The end of this file picks it as the login screen loads.
+local backgroundKey = "wotlk";
+
+function AccountLogin_ApplyBackground(key, restartMusic)
+	local background = BACKGROUNDS[key] or BACKGROUNDS.wotlk;
+	backgroundKey = key;
+	-- Every glue screen plays CurrentGlueMusic, the character screens too
+	CurrentGlueMusic = background.music;
+	AccountLogin:SetModel(background.model);
+	AccountLogin:SetCamera(0);
+	AccountLogin:SetSequence(0);
+	AccountLoginLogo:SetTexture(background.logo);
+	if ( restartMusic ) then
+		if ( StopGlueMusic ) then
+			StopGlueMusic();
+		end
+		PlayGlueMusic(CurrentGlueMusic);
+	end
+end
+
+function AccountLogin_CycleBackground()
+	PlaySound("gsTitleOptions");
+	store.background = AccountLogin_NextBackgroundChoice(store.background or "wotlk");
+	-- Switching to "random" shows another background than the current one
+	store.lastBackground = (store.background == "random") and backgroundKey or nil;
+	AccountLogin_ApplyBackground(AccountLogin_PickBackground(store.background, backgroundKey), true);
+	AccountLogin_SaveStore();
+	AccountLoginBackgroundButton:SetText(AccountLogin_GetBackgroundLabel(store.background));
 end
 
 function AccountLogin_OnLoad(self)
@@ -137,6 +535,9 @@ function AccountLogin_OnLoad(self)
 	self:RegisterEvent("CLIENT_TRIAL");
 	self:RegisterEvent("SCANDLL_ERROR");
 	self:RegisterEvent("SCANDLL_FINISHED");
+	-- To catch a refused password
+	self:RegisterEvent("OPEN_STATUS_DIALOG");
+	self:RegisterEvent("UPDATE_STATUS_DIALOG");
 
 	local versionType, buildType, version, internalVersion, date = GetBuildInfo();
 	AccountLoginVersion:SetFormattedText(VERSION_TEMPLATE, versionType, version, internalVersion, buildType, date);
@@ -151,16 +552,14 @@ function AccountLogin_OnLoad(self)
 	AccountLoginTokenEdit:SetBackdropColor(backdropColor[4], backdropColor[5], backdropColor[6]);
 	TokenEnterDialogBackgroundEdit:SetBackdropBorderColor(backdropColor[1], backdropColor[2], backdropColor[3]);
 	TokenEnterDialogBackgroundEdit:SetBackdropColor(backdropColor[4], backdropColor[5], backdropColor[6]);
-
-	self:SetCamera(0);
-	self:SetSequence(0);
+	AccountLoginAccountList:SetBackdropBorderColor(backdropColor[1], backdropColor[2], backdropColor[3]);
+	AccountLoginAccountList:SetBackdropColor(backdropColor[4], backdropColor[5], backdropColor[6]);
 
 	if (IsStreamingTrial()) then
 		AccountLoginCinematicsButton:Disable();
-		AccountLogin:SetModel("Interface\\Glues\\Models\\UI_MainMenu\\UI_MainMenu.m2");
-	else
-		AccountLogin:SetModel("Interface\\Glues\\Models\\UI_MainMenu_Northrend\\UI_MainMenu_Northrend.m2");
 	end
+	AccountLogin_ApplyBackground(backgroundKey);
+	AccountLoginBackgroundButton:SetText(AccountLogin_GetBackgroundLabel(store.background));
 
 	-- Hide the buttons that only open Blizzard web pages
 	AccountLoginManageAccountButton:Hide();
@@ -191,17 +590,16 @@ function AccountLogin_OnShow(self)
 		AccountLoginRealmName:Hide()
 	end
 
-	local accountName = GetSavedAccountName();
+	-- The account that logs in automatically comes first, then the one used last
+	AccountLogin_LoadStore();
+	local autoLoginAccount = AccountLogin_GetAutoLoginAccount();
+	local accountName = autoLoginAccount and autoLoginAccount.name or GetSavedAccountName();
+	shownAccount = nil;
+	AccountLoginPasswordEdit:SetText("");
+	AccountLoginSaveAccountName:SetChecked(accountName ~= "" and 1 or false);
 	AccountLoginAccountEdit:SetText(accountName);
-	local password, autoLogin = AccountLogin_GetSavedPassword();
-	-- A password saved without its account name is useless, whoever edited Config.wtf
-	if ( accountName == "" and password ~= "" ) then
-		SetSavedAccountList("");
-		password, autoLogin = "", false;
-	end
-	AccountLoginPasswordEdit:SetText(password);
-	AccountLoginSavePassword:SetChecked(password ~= "" and 1 or false);
-	AccountLoginAutoLogin:SetChecked(autoLogin and 1 or false);
+	AccountLogin_OnAccountNameChanged();
+	AccountLogin_UpdateAccountList();
 
 	if ( accountName == "" ) then
 		AccountLogin_FocusAccountName();
@@ -210,10 +608,9 @@ function AccountLogin_OnShow(self)
 	end
 
 	-- Only once per launch, so a failed login or a return to this screen doesn't loop
-	if ( autoLogin and not autoLoginTried and accountName ~= "" and password ~= "" and TOSAccepted() ) then
+	if ( autoLoginAccount and not autoLoginTried and TOSAccepted() ) then
 		autoLoginTried = true;
-		AccountLoginAutoLoginStatus.remaining = AUTO_LOGIN_DELAY;
-		AccountLoginAutoLoginStatus:Show();
+		AccountLogin_StartAutoLogin(autoLoginAccount.name);
 	end
 
 	if( IsTrialAccount() ) then
@@ -233,9 +630,8 @@ function AccountLogin_OnHide(self)
 	-- Stop the sounds from the login screen (like the dragon roaring etc)
 	StopAllSFX( 1.0 );
 	AccountLoginAutoLoginStatus:Hide();
-	if ( not AccountLoginSavePassword:GetChecked() ) then
-		SetSavedAccountList("");
-	end
+	AccountLoginAccountList:Hide();
+	loginAccountName = nil;
 end
 
 function AccountLogin_FocusPassword()
@@ -246,9 +642,55 @@ function AccountLogin_FocusAccountName()
 	AccountLoginAccountEdit:SetFocus();
 end
 
+function AccountLogin_UpdateAccountList()
+	local accounts = AccountLogin_GetSavedAccounts();
+	for index = 1, MAX_SAVED_ACCOUNTS do
+		local button = _G["AccountLoginAccountListButton"..index];
+		if ( accounts[index] ) then
+			button:SetText(accounts[index].name);
+			button:Show();
+		else
+			button:Hide();
+		end
+	end
+	AccountLoginAccountList:SetHeight(#accounts * ACCOUNTNAME_BUTTON_HEIGHT + 20);
+	if ( #accounts == 0 ) then
+		AccountLoginAccountList:Hide();
+		AccountLoginAccountListToggle:Hide();
+	else
+		AccountLoginAccountListToggle:Show();
+	end
+end
+
+function AccountLogin_ToggleAccountList()
+	if ( AccountLoginAccountList:IsShown() ) then
+		PlaySound("igMainMenuOptionCheckBoxOff");
+		AccountLoginAccountList:Hide();
+	else
+		PlaySound("igMainMenuOptionCheckBoxOn");
+		AccountLogin_UpdateAccountList();
+		AccountLoginAccountList:Show();
+	end
+end
+
+function AccountLogin_SelectSavedAccount(index)
+	local account = AccountLogin_GetSavedAccounts()[index];
+	AccountLoginAccountList:Hide();
+	if ( not account ) then
+		return;
+	end
+	PlaySound("gsTitleOptionOK");
+	-- The name field's OnTextChanged fills in the password and the checkboxes
+	AccountLoginAccountEdit:SetText(account.name);
+	AccountLogin_OnAccountNameChanged();
+	AccountLogin_FocusPassword();
+end
+
 function AccountLogin_OnKeyDown(key)
 	if ( key == "ESCAPE" ) then
-		if ( AccountLoginAutoLoginStatus:IsShown() ) then
+		if ( AccountLoginAccountList:IsShown() ) then
+			AccountLoginAccountList:Hide();
+		elseif ( AccountLoginAutoLoginStatus:IsShown() ) then
 			AccountLoginAutoLoginStatus:Hide();
 		elseif ( ConnectionHelpFrame:IsShown() ) then
 			ConnectionHelpFrame:Hide();
@@ -309,25 +751,24 @@ function AccountLogin_OnEvent(event, arg1, arg2, arg3)
 			end
 			PlaySoundFile("Sound\\Creature\\MobileAlertBot\\MobileAlertBotIntruderAlert01.wav");
 		end
+	elseif ( event == "OPEN_STATUS_DIALOG" or event == "UPDATE_STATUS_DIALOG" ) then
+		-- The login messages come through the status dialog
+		if ( loginAccountName and AccountLogin_IsLoginRefused(arg1, arg2) ) then
+			AccountLogin_OnLoginRefused(loginAccountName);
+			loginAccountName = nil;
+		end
 	end
 end
 
 function AccountLogin_Login()
 	AccountLoginAutoLoginStatus:Hide();
+	AccountLoginAccountList:Hide();
 	PlaySound("gsLogin");
-	DefaultServerLogin(AccountLoginAccountEdit:GetText(), AccountLoginPasswordEdit:GetText());
-
-	if ( AccountLoginSaveAccountName:GetChecked() ) then
-		SetSavedAccountName(AccountLoginAccountEdit:GetText());
-	else
-		SetSavedAccountName("");
-	end
-
-	if ( AccountLoginSavePassword:GetChecked() ) then
-		AccountLogin_SavePassword(AccountLoginPasswordEdit:GetText(), AccountLoginAutoLogin:GetChecked());
-	else
-		SetSavedAccountList("");
-	end
+	local name, password = AccountLoginAccountEdit:GetText(), AccountLoginPasswordEdit:GetText();
+	loginAccountName = name;
+	DefaultServerLogin(name, password);
+	AccountLogin_RememberLogin(name, password);
+	AccountLogin_UpdateAccountList();
 end
 
 function AccountLogin_TOS()
@@ -697,7 +1138,7 @@ function WoWAccountSelectButton_OnDoubleClick(self)
 end
 
 function WoWAccountSelect_OnEvent(self, event)
-	-- No auto-selection: accountList holds the password, not the game account list
+	-- No auto-selection: accountList holds this screen's saved accounts, not the game account list
 	if ( event == "GAME_ACCOUNTS_UPDATED" ) then
 		self:Show();
 	else
@@ -804,3 +1245,8 @@ function Cinematics_PlayMovie(self)
 	MovieFrame.version = self:GetID();
 	SetGlueScreen("movie");
 end
+
+-- Before the first glue music starts: the background of this launch sets it
+AccountLogin_LoadStore();
+backgroundKey = AccountLogin_ChooseBackground();
+CurrentGlueMusic = BACKGROUNDS[backgroundKey].music;
