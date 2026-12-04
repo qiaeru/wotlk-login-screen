@@ -64,11 +64,13 @@ luacheck .
 lua5.1 tests/remember_boxes_test.lua
 xmllint --noout --schema tests/schema/UI.xsd Interface/GlueXML/*.xml
 shellcheck package.sh
+ruff check
+ruff format --check
 ```
 
 The Python script copies the Lua embedded in the XML into `build/` with the XML's line numbers, so luacheck lints it along with `AccountLogin.lua`. The client's globals are listed once, in `.luarc.json`, which both luacheck and your editor's Lua language server read. The tests cover the saved accounts, the linked checkboxes, the refused password, the background choice, and the labels; LuaJIT runs them too. `tests/schema/UI.xsd` is Blizzard's UI schema for 3.3.5a.
 
-`./package.sh 1.0.0` builds the release zip from the `v1.0.0` tag. Pushing a `v*` tag runs the checks, then publishes the release with that zip and the matching section of the CHANGELOG. Dependabot keeps the GitHub Actions up to date.
+`./package.sh 1.0.0` builds the release zip from the `v1.0.0` tag. Pushing a `v*` tag runs the checks, then publishes the release with that zip and the matching section of the CHANGELOG. Dependabot keeps the GitHub Actions up to date, but not the Ruff version that `ci.yml` pins.
 
 ## License
 
