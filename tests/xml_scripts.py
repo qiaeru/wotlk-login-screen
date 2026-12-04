@@ -9,19 +9,24 @@ Usage: python3 tests/xml_scripts.py Interface/GlueXML/AccountLogin.xml > out.lua
 import html
 import re
 import sys
+from pathlib import Path
 
 # The client passes these names to every handler; each one uses only some of them.
-HANDLER_ARGS = "self, button, down, key, event, elapsed, offset, delta, motion, text, value, userInput, link, xrange, yrange, ..."
+HANDLER_ARGS = (
+    "self, button, down, key, event, elapsed, offset, delta, motion, text, value, "
+    "userInput, link, xrange, yrange, ..."
+)
 
-SCRIPT = re.compile(r"<(On[A-Za-z]+)>(.*?)</\1>", re.S)
+SCRIPT = re.compile(r"<(On[A-Za-z]+)>(.*?)</\1>", re.DOTALL)
 
 
-def convert(xml):
+def convert(xml: str) -> str:
+    """Return the Lua of every script handler in xml, each on its XML lines."""
     lines = [""] * (xml.count("\n") + 1)
     for match in SCRIPT.finditer(xml):
         first = xml.count("\n", 0, match.start(2))
         body = html.unescape(match.group(2)).split("\n")
-        body[0] = "local _ = function(%s) %s" % (HANDLER_ARGS, body[0])
+        body[0] = f"local _ = function({HANDLER_ARGS}) {body[0]}"
         body[-1] += " end"
         for offset, line in enumerate(body):
             lines[first + offset] += line
@@ -29,5 +34,4 @@ def convert(xml):
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1], encoding="utf-8") as source:
-        sys.stdout.write(convert(source.read()))
+    sys.stdout.write(convert(Path(sys.argv[1]).read_text(encoding="utf-8")))
