@@ -55,7 +55,7 @@ The client writes `Config.wtf` when it saves its settings, so a change made on t
 
 ## Development
 
-GitHub Actions runs these checks on every push and pull request. To run them locally from the repo root:
+GitHub Actions runs these checks on every push to `main` and every pull request. To run them locally from the repo root:
 
 ```sh
 mkdir -p build

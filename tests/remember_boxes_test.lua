@@ -1,4 +1,4 @@
--- Tests for the saved accounts, the linked checkboxes, the refused password, the background choice and the labels.
+-- Tests for the saved accounts, the linked checkboxes, the refused password, the background choice, and the labels.
 -- Runs outside the game with Lua 5.1 or LuaJIT, from the repo root:
 --   lua5.1 tests/remember_boxes_test.lua
 

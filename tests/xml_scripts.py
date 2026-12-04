@@ -11,7 +11,8 @@ import re
 import sys
 from pathlib import Path
 
-# The client passes these names to every handler; each one uses only some of them.
+# The arguments the client passes to handlers, all handler types together, so luacheck
+# knows every name a script uses. Each handler gets only some of them.
 HANDLER_ARGS = (
     "self, button, down, key, event, elapsed, offset, delta, motion, text, value, "
     "userInput, link, xrange, yrange, ..."

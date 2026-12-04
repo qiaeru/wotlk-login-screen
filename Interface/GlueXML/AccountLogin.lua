@@ -85,7 +85,7 @@ local BACKGROUND_TOOLTIP_STRINGS = {
 BACKGROUND_TOOLTIP = BACKGROUND_TOOLTIP_STRINGS[LOCALE] or "Login screen background. Click to change it.";
 
 -- The three login screens of the 3.3.5a client, each with its logo and music. They share the scene
--- settings of AccountLogin.xml: the 1.12, 2.4.3 and 3.3.5a clients all use that fog, and 3.3.5a
+-- settings of AccountLogin.xml: the 1.12, 2.4.3, and 3.3.5a clients all use that fog, and 3.3.5a
 -- shows the Classic scene with its glow too, for streaming trial accounts.
 local BACKGROUNDS = {
 	wotlk = {
@@ -416,7 +416,7 @@ function AccountLogin_RemoveSavedAccount(index)
 	AccountLogin_UpdateAccountList();
 end
 
--- Seconds before the automatic login. The Cancel button, Escape or Shift stops it.
+-- Seconds before the automatic login. The Cancel button, Escape, or Shift stops it.
 AUTO_LOGIN_DELAY = 3;
 local autoLoginTried = false;
 
@@ -515,7 +515,7 @@ end
 function AccountLogin_CycleBackground()
 	PlaySound("gsTitleOptions");
 	store.background = AccountLogin_NextBackgroundChoice(store.background or "wotlk");
-	-- Switching to "random" shows another background than the current one
+	-- Switching to "random" shows a different background from the current one
 	store.lastBackground = (store.background == "random") and backgroundKey or nil;
 	AccountLogin_ApplyBackground(AccountLogin_PickBackground(store.background, backgroundKey), true);
 	AccountLogin_SaveStore();
