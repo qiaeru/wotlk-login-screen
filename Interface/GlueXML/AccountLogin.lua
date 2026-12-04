@@ -680,7 +680,7 @@ function AccountLogin_SelectSavedAccount(index)
 		return;
 	end
 	PlaySound("gsTitleOptionOK");
-	-- The name field's OnTextChanged fills in the password and the checkboxes
+	-- Called directly too, in case the field already holds this name and OnTextChanged doesn't fire
 	AccountLoginAccountEdit:SetText(account.name);
 	AccountLogin_OnAccountNameChanged();
 	AccountLogin_FocusPassword();
