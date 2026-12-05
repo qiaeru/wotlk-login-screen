@@ -2,7 +2,7 @@
 
 A cleaner login screen for the World of Warcraft 3.3.5a client. It remembers your accounts and their passwords, can log you in on its own, and lets you pick the background.
 
-![The login screen with its Remember Password and Log In Automatically checkboxes](docs/screenshot.jpg)
+![The login screen on the World of Warcraft background, with red buttons and the Remember Password and Log In Automatically checkboxes](docs/screenshot.jpg)
 
 ## Features
 
