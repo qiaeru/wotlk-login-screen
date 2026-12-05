@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
 ### Added
 
 - A list of up to eight saved accounts, opened by the arrow at the right end of the account name field. Up and Down in the field go through it, and a cross on each row removes an account.
