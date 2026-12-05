@@ -567,11 +567,13 @@ end
 
 -- GlueDialog_OnUpdate makes the dialog's buttons blue on the login screen at every frame: with a red
 -- background, make them red right after. Wrapped once, when every GlueXML file is loaded.
+local dialogHooked = false;
+
 local function hookDialogColors()
-	if ( not GlueDialog_OnUpdate or GlueDialog.wlsHooked ) then
+	if ( not GlueDialog_OnUpdate or dialogHooked ) then
 		return;
 	end
-	GlueDialog.wlsHooked = true;
+	dialogHooked = true;
 	local blizzardOnUpdate = GlueDialog_OnUpdate;
 	GlueDialog_OnUpdate = function(self, elapsed)
 		blizzardOnUpdate(self, elapsed);
