@@ -23,7 +23,7 @@ end
 -- saved is the accountList setting, accountName the saved account name.
 local function load(locale, saved, accountName)
 	local env = {
-		string = string, math = math, select = select, ipairs = ipairs, type = type, tonumber = tonumber,
+		string = string, math = math, table = table, select = select, ipairs = ipairs, pairs = pairs, type = type, tonumber = tonumber,
 		random = function(n) return n; end,
 	};
 	env._G = env;
@@ -95,29 +95,25 @@ end
 
 -- Saved accounts
 
-test("reads the password saved by version 1.0.0", function()
-	local env = load("enUS", "hunter2", "Main");
-	local account = env.AccountLogin_GetSavedAccounts()[1];
-	equal(account.name, "Main", "name");
-	equal(account.password, "hunter2", "password");
-	equal(account.auto, false, "auto-login");
-end)
-
-test("reads the auto-login flag saved by version 1.0.0", function()
-	local env = load("enUS", "autologin:hunter2", "Main");
-	equal(env.AccountLogin_GetAutoLoginAccount().password, "hunter2", "password");
-end)
-
-test("ignores a 1.0.0 password saved without its account name", function()
-	local env = load("enUS", "hunter2", "");
-	equal(#env.AccountLogin_GetSavedAccounts(), 0, "accounts");
-end)
-
 test("stores names and passwords with any character", function()
 	local env = load("enUS");
 	login(env, "Main", "a|b,c%d:é ", "NP-");
 	local reloaded = load("enUS", env.saved, env.accountName);
-	equal(reloaded.AccountLogin_GetSavedAccounts()[1].password, "a|b,c%d:é ", "password");
+	equal(reloaded.AccountLogin_GetPassword(reloaded.AccountLogin_GetSavedAccounts()[1]), "a|b,c%d:é ", "password");
+end)
+
+-- DefaultServerLogin writes zeros over the password string, and every variable with the same text
+-- shares it: an account must never hold that string itself.
+test("an account never holds the password string the client gets", function()
+	local env = load("enUS");
+	login(env, "Main", "hunter2", "NP-");
+	local account = env.AccountLogin_GetSavedAccounts()[1];
+	for key, value in pairs(account) do
+		if ( value == "hunter2" ) then
+			error("account." .. key .. " is the password itself", 0);
+		end
+	end
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value");
 end)
 
 test("keeps the last used account first and at most eight", function()
@@ -225,25 +221,16 @@ test("unchecking the account name forgets that account only", function()
 	equal(env.accountName, "", "saved account name");
 end)
 
-test("Up and Down go through the saved accounts and start over at either end", function()
+-- The history's newest line comes first under Up, so it's the last one in the list.
+test("Up goes from the account in the field to the next ones, then back to it", function()
 	local env = load("enUS", "WLS1|A=,Main,|A=,Alt,|A=,Third,", "Main");
-	env.AccountLoginAccountEdit:SetText("Alt");
-	env.AccountLogin_CycleSavedAccount(1);
-	equal(env.AccountLoginAccountEdit.text, "Third", "after Down");
-	env.AccountLogin_CycleSavedAccount(1);
-	equal(env.AccountLoginAccountEdit.text, "Main", "after Down at the end");
-	env.AccountLogin_CycleSavedAccount(-1);
-	equal(env.AccountLoginAccountEdit.text, "Third", "after Up at the start");
+	equal(table.concat(env.AccountLogin_GetAccountHistory("alt"), " "), "Alt Main Third", "history");
 end)
 
-test("Up and Down from a name that isn't saved start at either end", function()
+test("Up from a name that isn't saved starts with the last account used", function()
 	local env = load("enUS", "WLS1|A=,Main,|A=,Alt,", "Main");
-	env.AccountLoginAccountEdit:SetText("Someone");
-	env.AccountLogin_CycleSavedAccount(1);
-	equal(env.AccountLoginAccountEdit.text, "Main", "after Down");
-	env.AccountLoginAccountEdit:SetText("Someone");
-	env.AccountLogin_CycleSavedAccount(-1);
-	equal(env.AccountLoginAccountEdit.text, "Alt", "after Up");
+	equal(table.concat(env.AccountLogin_GetAccountHistory("Someone"), " "), "Alt Main", "history");
+	equal(#load("enUS").AccountLogin_GetAccountHistory(""), 0, "lines without accounts");
 end)
 
 test("the cross forgets the account in the name field", function()
@@ -303,14 +290,38 @@ test("random never shows the same background twice in a row", function()
 	end
 end)
 
-test("the background button goes through the four choices", function()
+test("the menu lists the backgrounds in the Cinematics menu's order, then Random", function()
 	local env = load("enUS");
-	local choice, seen = "wotlk", {};
-	for _ = 1, 4 do
-		choice = env.AccountLogin_NextBackgroundChoice(choice);
-		seen[#seen + 1] = choice;
+	local labels = {};
+	for index = 1, 4 do
+		labels[index] = env.AccountLogin_GetBackgroundLabel(env.AccountLogin_GetBackgroundChoice(index));
 	end
-	equal(table.concat(seen, " "), "tbc classic random wotlk", "choices");
+	equal(table.concat(labels, ", "), "World of Warcraft, The Burning Crusade, Wrath of the Lich King, Random", "labels");
+	equal(env.AccountLogin_GetBackgroundChoice(5), nil, "fifth choice");
+	env.BURNING_CRUSADE = "Burning Crusade";
+	equal(env.AccountLogin_GetBackgroundLabel("tbc"), "Burning Crusade", "the client's string");
+end)
+
+test("a background picked in the menu is saved", function()
+	local env = load("enUS", "WLS1|A=,Main,", "Main");
+	equal(env.AccountLogin_SetBackgroundChoice("classic", "wotlk"), "classic", "shown");
+	equal(env.saved, "WLS1|D=classic|A=,Main,", "saved value");
+end)
+
+test("Random in the menu shows another background at once and remembers it", function()
+	local env = load("enUS", "WLS1|D=wotlk|A=,Main,", "Main");
+	local key = env.AccountLogin_SetBackgroundChoice("random", "wotlk");
+	if ( key == "wotlk" ) then
+		error("random kept the background shown", 0);
+	end
+	equal(env.saved, "WLS1|D=random|L=" .. key .. "|A=,Main,", "saved value");
+end)
+
+test("red buttons use the blue textures' files without -Blue", function()
+	local env = load("enUS");
+	equal(env.AccountLogin_GetRedButtonTexture("Interface\\Glues\\Common\\Glue-Panel-Button-Up-Blue"), "Interface\\Glues\\Common\\Glue-Panel-Button-Up", "up");
+	equal(env.AccountLogin_GetRedButtonTexture("Interface\\Glues\\Common\\Glue-Panel-Button-Highlight-Blue.blp"), "Interface\\Glues\\Common\\Glue-Panel-Button-Highlight.blp", "with extension");
+	equal(env.AccountLogin_GetRedButtonTexture("Interface\\Glues\\Common\\Glue-Panel-Button-Disabled"), "Interface\\Glues\\Common\\Glue-Panel-Button-Disabled", "disabled");
 end)
 
 test("a random background is remembered for the next launch", function()

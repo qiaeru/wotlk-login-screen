@@ -70,14 +70,24 @@
 	</Button>
 
 	<Button name="AccountLoginAccountListButtonTemplate" virtual="true">
-		<Size x="150" y="20"/>
+		<Size x="176" y="20"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture name="$parentCheck" file="Interface\Buttons\UI-CheckBox-Check" hidden="true">
+					<Size x="18" y="18"/>
+					<Anchors>
+						<Anchor point="LEFT"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
 		<Frames>
-			<Button name="$parentRemove">
-				<Size x="20" y="20"/>
+			<Button name="$parentRemove" alpha="0.5">
+				<Size x="12" y="12"/>
 				<Anchors>
-					<Anchor point="LEFT" relativePoint="RIGHT">
+					<Anchor point="RIGHT">
 						<Offset>
-							<AbsDimension x="2" y="0"/>
+							<AbsDimension x="-4" y="0"/>
 						</Offset>
 					</Anchor>
 				</Anchors>
@@ -86,10 +96,14 @@
 						PlaySound("igMainMenuOptionCheckBoxOff");
 						AccountLogin_RemoveSavedAccount(self:GetParent():GetID());
 					</OnClick>
+					<OnEnter>
+						self:SetAlpha(1);
+					</OnEnter>
+					<OnLeave>
+						self:SetAlpha(0.5);
+					</OnLeave>
 				</Scripts>
-				<NormalTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Up"/>
-				<PushedTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Down"/>
-				<HighlightTexture file="Interface\Buttons\UI-Panel-MinimizeButton-Highlight" alphaMode="ADD"/>
+				<NormalTexture file="Interface\FriendsFrame\ClearBroadcastIcon"/>
 			</Button>
 		</Frames>
 		<Scripts>
@@ -97,18 +111,19 @@
 				AccountLogin_SelectSavedAccount(self:GetID());
 			</OnClick>
 		</Scripts>
-		<ButtonText>
+		<ButtonText justifyH="LEFT">
+			<Size x="136" y="20"/>
 			<Anchors>
 				<Anchor point="LEFT">
 					<Offset>
-						<AbsDimension x="4" y="0"/>
+						<AbsDimension x="20" y="0"/>
 					</Offset>
 				</Anchor>
 			</Anchors>
 		</ButtonText>
 		<NormalFont style="GlueFontNormalSmall"/>
 		<HighlightFont style="GlueFontHighlightSmall"/>
-		<HighlightTexture file="Interface\PaperDollInfoFrame\UI-Character-Tab-Highlight" alphaMode="ADD"/>
+		<HighlightTexture file="Interface\QuestFrame\UI-QuestTitleHighlight" alphaMode="ADD"/>
 	</Button>
 
 	<Frame name="AccountLoginUIResetFrame" toplevel="true" frameStrata="DIALOG" hidden="true">
@@ -160,6 +175,14 @@
 								</Anchor>
 							</Anchors>
 						</Texture>
+						<Texture name="AccountLoginLogoRight" hidden="true">
+							<Size>
+								<AbsDimension x="128" y="128"/>
+							</Size>
+							<Anchors>
+								<Anchor point="LEFT" relativeTo="AccountLoginLogo" relativePoint="RIGHT"/>
+							</Anchors>
+						</Texture>
 						<Texture name="WorldOfWarcraftRating" hidden="true">
 							<Size>
 								<AbsDimension x="128" y="128"/>
@@ -175,7 +198,7 @@
 					</Layer>
 				</Layers>
 				<Frames>
-					<EditBox name="AccountLoginAccountEdit" letters="320">
+					<EditBox name="AccountLoginAccountEdit" letters="320" historyLines="8">
 						<Size x="200" y="37"/>
 						<Anchors>
 							<Anchor point="BOTTOM">
@@ -229,33 +252,30 @@
 							</OnEditFocusLost>
 							<OnEditFocusGained>
 								self:HighlightText();
+								AccountLogin_UpdateAccountHistory();
 							</OnEditFocusGained>
 							<OnTextChanged>
 								AccountLogin_OnAccountNameChanged();
 							</OnTextChanged>
-							<OnKeyDown>
-								if ( key == "UP" ) then
-									AccountLogin_CycleSavedAccount(-1);
-								elseif ( key == "DOWN" ) then
-									AccountLogin_CycleSavedAccount(1);
-								end
-							</OnKeyDown>
 						</Scripts>
 						<FontString inherits="GlueEditBoxFont"/>
 						<TextInsets>
-							<AbsInset left="12" right="5" bottom="5"/>
+							<AbsInset left="12" right="30" bottom="5"/>
 						</TextInsets>
 					</EditBox>
 					<Button name="AccountLoginAccountListToggle" hidden="true">
-						<Size x="24" y="24"/>
+						<Size x="20" y="20"/>
 						<Anchors>
-							<Anchor point="LEFT" relativeTo="AccountLoginAccountEdit" relativePoint="RIGHT">
+							<Anchor point="RIGHT" relativeTo="AccountLoginAccountEdit">
 								<Offset>
-									<AbsDimension x="-2" y="2"/>
+									<AbsDimension x="-7" y="2"/>
 								</Offset>
 							</Anchor>
 						</Anchors>
 						<Scripts>
+							<OnLoad>
+								self:SetFrameLevel(AccountLoginAccountEdit:GetFrameLevel() + 2);
+							</OnLoad>
 							<OnClick>
 								AccountLogin_ToggleAccountList();
 							</OnClick>
@@ -290,7 +310,7 @@
 								<Anchors>
 									<Anchor point="TOPLEFT">
 										<Offset>
-											<AbsDimension x="14" y="-8"/>
+											<AbsDimension x="12" y="-8"/>
 										</Offset>
 									</Anchor>
 								</Anchors>
@@ -331,6 +351,14 @@
 								</Anchors>
 							</Button>
 						</Frames>
+						<Scripts>
+							<OnShow>
+								AccountLogin_AccountListOnShow();
+							</OnShow>
+							<OnHide>
+								AccountLogin_AccountListOnHide();
+							</OnHide>
+						</Scripts>
 					</Frame>
 					<EditBox name="AccountLoginPasswordEdit" letters="16" password="1">
 						<Size x="200" y="37"/>
@@ -474,42 +502,19 @@
 							</OnClick>
 						</Scripts>
 					</Button>
+					<!-- Counts down the automatic login, shown in the client's dialog box: see AccountLogin_StartAutoLogin -->
 					<Frame name="AccountLoginAutoLoginStatus" hidden="true">
-						<Size x="320" y="20"/>
+						<Size x="1" y="1"/>
 						<Anchors>
-							<Anchor point="BOTTOM" relativeTo="AccountLoginLoginButton" relativePoint="TOP">
-								<Offset>
-									<AbsDimension x="0" y="4"/>
-								</Offset>
-							</Anchor>
+							<Anchor point="CENTER"/>
 						</Anchors>
-						<Layers>
-							<Layer level="ARTWORK">
-								<FontString name="$parentText" inherits="GlueFontHighlightSmall" setAllPoints="true"/>
-							</Layer>
-						</Layers>
-						<Frames>
-							<Button name="$parentCancel" inherits="GlueButtonSmallTemplateBlue" text="CANCEL">
-								<Size x="130" y="42"/>
-								<Anchors>
-									<Anchor point="LEFT" relativeTo="AccountLoginLoginButton" relativePoint="RIGHT">
-										<Offset>
-											<AbsDimension x="-6" y="0"/>
-										</Offset>
-									</Anchor>
-								</Anchors>
-								<Scripts>
-									<OnClick>
-										PlaySound("gsTitleOptionOK");
-										AccountLoginAutoLoginStatus:Hide();
-									</OnClick>
-								</Scripts>
-							</Button>
-						</Frames>
 						<Scripts>
 							<OnUpdate>
 								AccountLogin_AutoLoginOnUpdate(self, elapsed);
 							</OnUpdate>
+							<OnHide>
+								AccountLogin_AutoLoginOnHide(self);
+							</OnHide>
 						</Scripts>
 					</Frame>
 					<Button name="AccountLoginExitButton" inherits="GlueButtonSmallTemplateBlue" text="QUIT">
@@ -526,55 +531,12 @@
 							</OnClick>
 						</Scripts>
 					</Button>
-					<Button name="AccountLoginTOSButton" inherits="GlueButtonSmallTemplateBlue" text="TOS_FRAME_TITLE">
+					<!-- Options and the background button stack on it as Blizzard stacks its buttons, with a gap above Quit -->
+					<Button name="AccountLoginCinematicsButton" inherits="GlueButtonSmallTemplateBlue" text="CINEMATICS">
 						<Anchors>
 							<Anchor point="BOTTOM" relativeTo="AccountLoginExitButton" relativePoint="TOP">
 								<Offset>
-									<AbsDimension x="0" y="80"/>
-								</Offset>
-							</Anchor>
-						</Anchors>
-						<Layers>
-							<Layer level="BACKGROUND">
-								<FontString name="AccountLoginRealmName" inherits="GlueFontDisableSmall" justifyH="RIGHT">
-									<Size>
-										<AbsDimension x="256" y="0"/>
-									</Size>
-									<Anchors>
-										<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT">
-											<Offset>
-												<AbsDimension x="-8" y="-10"/>
-											</Offset>
-										</Anchor>
-									</Anchors>
-								</FontString>
-							</Layer>
-						</Layers>
-						<Scripts>
-							<OnClick>
-								AccountLogin_TOS();
-							</OnClick>
-						</Scripts>
-					</Button>
-					<Button name="AccountLoginCreditsButton" inherits="GlueButtonSmallTemplateBlue" text="CREDITS">
-						<Anchors>
-							<Anchor point="BOTTOM" relativeTo="AccountLoginTOSButton" relativePoint="TOP">
-								<Offset>
-									<AbsDimension x="0" y="-2"/>
-								</Offset>
-							</Anchor>
-						</Anchors>
-						<Scripts>
-							<OnClick>
-								AccountLogin_Credits();
-							</OnClick>
-						</Scripts>
-					</Button>
-					<Button name="AccountLoginCinematicsButton" inherits="GlueButtonSmallTemplateBlue" text="CINEMATICS">
-						<Anchors>
-							<Anchor point="BOTTOM" relativeTo="AccountLoginCreditsButton" relativePoint="TOP">
-								<Offset>
-									<AbsDimension x="0" y="-2"/>
+									<AbsDimension x="0" y="20"/>
 								</Offset>
 							</Anchor>
 						</Anchors>
@@ -600,7 +562,7 @@
 							</OnClick>
 						</Scripts>
 					</Button>
-					<Button name="AccountLoginBackgroundButton" inherits="GlueButtonSmallTemplateBlue">
+					<Button name="AccountLoginBackgroundButton" inherits="GlueButtonSmallTemplateBlue" text="LOGIN_BACKGROUND">
 						<Anchors>
 							<Anchor point="BOTTOM" relativeTo="OptionsButton" relativePoint="TOP">
 								<Offset>
@@ -610,57 +572,7 @@
 						</Anchors>
 						<Scripts>
 							<OnClick>
-								AccountLogin_CycleBackground();
-							</OnClick>
-							<OnEnter>
-								if ( GlueTooltip_SetOwner and GlueTooltip_SetText ) then
-									GlueTooltip_SetOwner(self);
-									GlueTooltip_SetText(BACKGROUND_TOOLTIP);
-								end
-							</OnEnter>
-							<OnLeave>
-								if ( GlueTooltip ) then
-									GlueTooltip:Hide();
-								end
-							</OnLeave>
-						</Scripts>
-					</Button>
-					<Button name="AccountLoginCommunityButton" inherits="GlueButtonSmallTemplateBlue" text="COMMUNITY_SITE">
-						<Anchors>
-							<Anchor point="BOTTOMLEFT">
-								<Offset>
-									<AbsDimension x="10" y="135"/>
-								</Offset>
-							</Anchor>
-						</Anchors>
-						<Scripts>
-							<OnClick>
-								AccountLogin_LaunchCommunitySite();
-							</OnClick>
-						</Scripts>
-					</Button>
-					<Button name="AccountLoginManageAccountButton" inherits="GlueButtonSmallTemplateBlue" text="MANAGE_ACCOUNT">
-						<Anchors>
-							<Anchor point="BOTTOM" relativeTo="AccountLoginCommunityButton" relativePoint="TOP">
-								<Offset>
-									<AbsDimension x="0" y="0"/>
-								</Offset>
-							</Anchor>
-						</Anchors>
-						<Scripts>
-							<OnClick>
-								AccountLogin_ManageAccount();
-							</OnClick>
-						</Scripts>
-					</Button>
-					<Button name="AccountLoginUpgradeAccountButton" inherits="GlueButtonTemplateBlue" text="UPGRADE_ACCOUNT" hidden="true">
-						<Size x="320" y="60"/>
-						<Anchors>
-							<Anchor point="TOP" x="0" y="-10"/>
-						</Anchors>
-						<Scripts>
-							<OnClick>
-								UpgradeAccount();
+								AccountLogin_ShowBackgroundMenu();
 							</OnClick>
 						</Scripts>
 					</Button>
@@ -2663,6 +2575,127 @@
 		</Scripts>
 		<FogColor r="0.25" g="0.06" b="0.015"/>
 	</ModelFFX>
+
+	<Frame name="AccountLoginBackgroundMenu" toplevel="true" parent="GlueParent" setAllPoints="true" enableMouse="true" enableKeyboard="true" frameStrata="DIALOG" hidden="true">
+		<Frames>
+			<Frame name="AccountLoginBackgroundMenuBackground">
+				<Size>
+					<AbsDimension x="272" y="230"/>
+				</Size>
+				<Anchors>
+					<Anchor point="CENTER"/>
+				</Anchors>
+				<Backdrop bgFile="Interface\DialogFrame\UI-DialogBox-Background" edgeFile="Interface\DialogFrame\UI-DialogBox-Border" tile="true">
+					<BackgroundInsets>
+						<AbsInset left="11" right="12" top="12" bottom="11"/>
+					</BackgroundInsets>
+					<TileSize>
+						<AbsValue val="32"/>
+					</TileSize>
+					<EdgeSize>
+						<AbsValue val="32"/>
+					</EdgeSize>
+				</Backdrop>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString inherits="GlueFontNormalLarge" text="LOGIN_BACKGROUND">
+							<Size>
+								<AbsDimension x="450" y="0"/>
+							</Size>
+							<Anchors>
+								<Anchor point="TOP">
+									<Offset>
+										<AbsDimension x="0" y="-16"/>
+									</Offset>
+								</Anchor>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+				<Frames>
+					<Button name="AccountLoginBackgroundMenuButton1" inherits="GlueButtonTemplateBlue" id="1">
+						<Size>
+							<AbsDimension x="240" y="45"/>
+						</Size>
+						<Anchors>
+							<Anchor point="TOP">
+								<Offset>
+									<AbsDimension x="0" y="-50"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_SelectBackground(self:GetID());
+							</OnClick>
+						</Scripts>
+					</Button>
+					<Button name="AccountLoginBackgroundMenuButton2" inherits="GlueButtonTemplateBlue" id="2">
+						<Size>
+							<AbsDimension x="240" y="45"/>
+						</Size>
+						<Anchors>
+							<Anchor point="TOP" relativeTo="AccountLoginBackgroundMenuButton1" relativePoint="BOTTOM">
+								<Offset>
+									<AbsDimension x="0" y="5"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_SelectBackground(self:GetID());
+							</OnClick>
+						</Scripts>
+					</Button>
+					<Button name="AccountLoginBackgroundMenuButton3" inherits="GlueButtonTemplateBlue" id="3">
+						<Size>
+							<AbsDimension x="240" y="45"/>
+						</Size>
+						<Anchors>
+							<Anchor point="TOP" relativeTo="AccountLoginBackgroundMenuButton2" relativePoint="BOTTOM">
+								<Offset>
+									<AbsDimension x="0" y="5"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_SelectBackground(self:GetID());
+							</OnClick>
+						</Scripts>
+					</Button>
+					<Button name="AccountLoginBackgroundMenuButton4" inherits="GlueButtonTemplateBlue" id="4">
+						<Size>
+							<AbsDimension x="240" y="45"/>
+						</Size>
+						<Anchors>
+							<Anchor point="TOP" relativeTo="AccountLoginBackgroundMenuButton3" relativePoint="BOTTOM">
+								<Offset>
+									<AbsDimension x="0" y="5"/>
+								</Offset>
+							</Anchor>
+						</Anchors>
+						<Scripts>
+							<OnClick>
+								AccountLogin_SelectBackground(self:GetID());
+							</OnClick>
+						</Scripts>
+					</Button>
+				</Frames>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad>
+				AccountLogin_BackgroundMenuOnLoad(self);
+			</OnLoad>
+			<OnShow>
+				AccountLogin_BackgroundMenuOnShow(self);
+			</OnShow>
+			<OnKeyDown>
+				AccountLogin_BackgroundMenuOnKeyDown(key);
+			</OnKeyDown>
+		</Scripts>
+	</Frame>
 
 	<Frame name="CinematicsFrame" toplevel="true" parent="GlueParent" setAllPoints="true" enableMouse="true" enableKeyboard="true" frameStrata="DIALOG" hidden="true">
 		<Frames>

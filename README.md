@@ -14,13 +14,13 @@ Each box needs the one above it. Checking "Log In Automatically" checks the othe
 
 ### Several accounts
 
-Each account you log in with while "Remember Account Name" is checked joins a list of up to eight, the last one used first. The arrow next to the account field opens the list: pick an account and its name, saved password, and checkboxes fill in. Typing a saved name does the same, and so do Up and Down in the account field, which step through the list. The cross at the end of a row takes that account off the list, along with its password.
+Each account you log in with while "Remember Account Name" is checked joins a list of up to eight, the last one used first. The arrow at the right end of the account field opens the list, where a check marks the account shown: pick an account and its name, saved password, and checkboxes fill in. Typing a saved name does the same. In the account field, Up brings back the accounts after the one shown, one at a time, the way it brings back earlier lines in the chat, and Down goes the other way. The cross at the end of a row takes that account off the list, along with its password.
 
 Only one account logs in automatically, so checking the box for one account unchecks it for the others. That account comes up when the game starts, even if you last logged in with another one.
 
 ### Automatic login
 
-While the automatic login waits, a line above the Login button names the account and counts down the seconds, with a Cancel button next to it. Cancel, Escape, or Shift keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
+While the automatic login waits, the dialog box that later says "Connecting" names the account and counts down the seconds. Login or Enter logs in at once. Cancel, Escape, or Shift keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
 
 If the server refuses the password, the login screen forgets it and turns the automatic login off, so the next launch doesn't try the same wrong password again. Some servers lock an account after a few failed logins.
 
@@ -28,13 +28,13 @@ To wait longer or shorter than three seconds, change `AUTO_LOGIN_DELAY` near the
 
 ### Choose the background
 
-A button above Options switches the login screen between the three backgrounds that ship with the client: Lich King, Burning Crusade, and Classic, each with its own logo and music. The fourth setting, Random, picks one at each launch and never shows the same one twice in a row. The music carries over to the character screens.
+The Background button above Options opens a menu, like the Cinematics one, with the three backgrounds that ship with the client: World of Warcraft, The Burning Crusade, and Wrath of the Lich King, each with its own logo and music. The buttons of the login screen follow it too: red for the first two, as in the 1.12 and 2.4.3 clients, and blue for Wrath of the Lich King. The fourth choice, Random, picks one at each launch and never shows the same one twice in a row. The music carries over to the character screens, but their buttons stay blue.
 
 ### A cleaner screen
 
 - The account field reads "Account Name" instead of "Battle.net Account Name", without the "Enter your email address" hint, since private servers use plain account names.
 - When your account name is already filled in, the cursor starts in the password field, so Enter is enough to log in.
-- The buttons that only open Blizzard web pages are gone (Manage Account, Community Site, Credits, Terms of Use), and so are the Blizzard logo, the copyright line, and the "Show Launcher" checkbox. The background button, Options, and Cinematics sit together above Quit.
+- The buttons that only open Blizzard web pages are gone (Manage Account, Community Site, Credits, Terms of Use), and so are the Blizzard logo, the copyright line, and the "Show Launcher" checkbox. Background, Options, and Cinematics sit together above Quit.
 - The new labels follow the client's language: English, French, German, Spanish, Russian, Korean, or Chinese.
 
 ## Install

@@ -8,9 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A list of up to eight saved accounts, opened by the arrow next to the account name field. Up and Down in the field step through it, and a cross on each row removes an account.
-- A countdown naming the account, and a Cancel button, while the automatic login waits.
-- A button above Options that switches the login screen between the Lich King, Burning Crusade, and Classic backgrounds, each with its logo and music, or picks one at random at each launch.
+- A list of up to eight saved accounts, opened by the arrow at the right end of the account name field. Up and Down in the field go through it, and a cross on each row removes an account.
+- A countdown naming the account while the automatic login waits, in the same dialog box as "Connecting", with Login and Cancel buttons.
+- A Background button above Options that opens a menu of the World of Warcraft, Burning Crusade, and Wrath of the Lich King backgrounds, each with its logo and music, or a random one at each launch. The buttons of the login screen and its menus turn red with the first two backgrounds, as in the 1.12 and 2.4.3 clients.
 
 ### Changed
 
@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The automatic login waits three seconds instead of one.
 - Holding Shift cancels the automatic login at any point during the wait.
 - Typing another account name no longer forgets the saved one.
-- The saved data in `accountList` uses a new format. Passwords saved by 1.0.0 carry over.
+- The saved data in `accountList` uses a new format. A password saved by 1.0.0 has to be typed again.
 
 ## [1.0.0] - 2026-12-04
 
