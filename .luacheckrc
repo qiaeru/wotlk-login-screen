@@ -23,6 +23,7 @@ globals = {
 	"AccountLogin_Cinematics",
 	"AccountLogin_Exit",
 	"AccountLogin_FocusAccountName",
+	"AccountLogin_FocusLoginField",
 	"AccountLogin_FocusPassword",
 	"AccountLogin_ForgetAccount",
 	"AccountLogin_GetAccountHistory",

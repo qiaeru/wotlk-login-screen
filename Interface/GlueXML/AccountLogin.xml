@@ -1555,11 +1555,7 @@
 				<Scripts>
 					<OnShow>
 						GlueFrameFadeIn(self, LOGIN_FADE_IN);
-						if ( GetSavedAccountName() == "" ) then
-							AccountLogin_FocusAccountName();
-						else
-							AccountLogin_FocusPassword();
-						end
+						AccountLogin_FocusLoginField();
 
 						if ( not IsSystemSupported() ) then
 							GlueDialog_Show("SYSTEM_INCOMPATIBLE_SSE");

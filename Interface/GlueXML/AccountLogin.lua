@@ -691,19 +691,14 @@ function AccountLogin_OnShow(self)
 	-- The account that logs in automatically comes first, then the one used last
 	AccountLogin_LoadStore();
 	local autoLoginAccount = AccountLogin_GetAutoLoginAccount();
-	local accountName = autoLoginAccount and autoLoginAccount.name or GetSavedAccountName();
+	local accountName = autoLoginAccount and autoLoginAccount.name or GetSavedAccountName() or "";
 	shownAccount = nil;
 	AccountLoginPasswordEdit:SetText("");
 	AccountLoginSaveAccountName:SetChecked(accountName ~= "" and 1 or false);
 	AccountLoginAccountEdit:SetText(accountName);
 	AccountLogin_OnAccountNameChanged();
 	AccountLogin_UpdateAccountList();
-
-	if ( accountName == "" ) then
-		AccountLogin_FocusAccountName();
-	else
-		AccountLogin_FocusPassword();
-	end
+	AccountLogin_FocusLoginField();
 
 	-- Only once per launch, so a failed login or a return to this screen doesn't loop
 	if ( autoLoginAccount and not autoLoginTried and TOSAccepted() ) then
@@ -733,6 +728,16 @@ end
 
 function AccountLogin_FocusAccountName()
 	AccountLoginAccountEdit:SetFocus();
+end
+
+-- Once the account name is filled in, the cursor goes to the password, so Enter is enough to log in.
+-- Checks the field, not GetSavedAccountName: the field may show the account that logs in automatically.
+function AccountLogin_FocusLoginField()
+	if ( AccountLoginAccountEdit:GetText() == "" ) then
+		AccountLogin_FocusAccountName();
+	else
+		AccountLogin_FocusPassword();
+	end
 end
 
 function AccountLogin_UpdateAccountList()
