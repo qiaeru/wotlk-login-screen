@@ -2,6 +2,9 @@ FADE_IN_TIME = 2;
 DEFAULT_TOOLTIP_COLOR = {0.8, 0.8, 0.8, 0.09, 0.09, 0.09};
 MAX_PIN_LENGTH = 10;
 
+-- Seconds before the automatic login. The Cancel button, Escape, or Shift stops it.
+AUTO_LOGIN_DELAY = 3;
+
 local LOCALE = (GetLocale and GetLocale()) or GetCVar("locale");
 
 -- The 3.3.5a client has no string for this checkbox: without it the label shows the raw key.
@@ -235,9 +238,6 @@ function AccountLogin_RememberAccount(name)
 	for i = math.min(#accounts, MAX_SAVED_ACCOUNTS - 1), 1, -1 do
 		accounts[i + 1] = accounts[i];
 	end
-	for i = #accounts, MAX_SAVED_ACCOUNTS + 1, -1 do
-		accounts[i] = nil;
-	end
 	accounts[1] = account;
 	return account;
 end
@@ -433,8 +433,6 @@ function AccountLogin_RemoveSavedAccount(index)
 	AccountLogin_UpdateAccountList();
 end
 
--- Seconds before the automatic login. The Cancel button, Escape, or Shift stops it.
-AUTO_LOGIN_DELAY = 3;
 local autoLoginTried = false;
 
 -- The countdown shows in the client's dialog box, the one that says "Connecting": Login logs in at
