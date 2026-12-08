@@ -1,4 +1,4 @@
--- Tests for the saved accounts, the linked checkboxes, the refused password, the background choice, and the labels.
+-- Tests for the saved accounts, the linked checkboxes, the refused password, the automatic login, the background choice, and the labels.
 -- Runs outside the game with Lua 5.1 or LuaJIT, from the repo root:
 --   lua5.1 tests/remember_boxes_test.lua
 
@@ -39,7 +39,18 @@ local function load(locale, saved, accountName)
 	env.AccountLoginSaveAccountName = checkbox(false);
 	env.AccountLoginSavePassword = checkbox(false);
 	env.AccountLoginAutoLogin = checkbox(false);
-	env.AccountLoginAutoLoginStatus = { shown = true, Hide = function(self) self.shown = false; end };
+	-- Like the client, hiding a shown frame runs its OnHide script
+	env.AccountLoginAutoLoginStatus = {
+		shown = true,
+		Show = function(self) self.shown = true; end,
+		IsShown = function(self) return self.shown; end,
+		Hide = function(self)
+			if ( self.shown ) then
+				self.shown = false;
+				env.AccountLogin_AutoLoginOnHide(self);
+			end
+		end,
+	};
 	env.AccountLoginPasswordEdit = {
 		text = "",
 		GetText = function(self) return self.text; end,
@@ -52,6 +63,35 @@ local function load(locale, saved, accountName)
 		SetText = function(self, text) self.text = text; env.AccountLogin_OnAccountNameChanged(); end,
 	};
 	env.AccountLogin_UpdateAccountList = function() end;
+	env.GlueDialog = {
+		which = nil,
+		shown = false,
+		IsShown = function(self) return self.shown; end,
+		Hide = function(self) self.shown = false; end,
+	};
+	env.GlueDialogTypes = {};
+	env.GlueDialog_Show = function(which, text)
+		env.GlueDialog.which = which;
+		env.GlueDialog.shown = true;
+		env.dialogText = text;
+	end
+	env.GlueDialogText = {
+		text = "",
+		calls = 0,
+		SetFormattedText = function(self, fmt, ...)
+			self.calls = self.calls + 1;
+			self.text = string.format(fmt, ...);
+		end,
+	};
+	env.IsShiftKeyDown = function() return env.shiftKeyDown; end
+	env.shiftKeyDown = false;
+	env.PlaySound = function() end
+	env.LOGIN = "Login";
+	env.CANCEL = "Cancel";
+	env.AccountLoginUI = { shown = true, IsShown = function(self) return self.shown; end };
+	env.TOSFrame = { shown = false, IsShown = function(self) return self.shown; end };
+	env.loginCalls = 0;
+	env.AccountLogin_Login = function() env.loginCalls = env.loginCalls + 1; end;
 
 	local chunk = assert(loadstring(readHead(), "=" .. SOURCE));
 	setfenv(chunk, env);
@@ -273,6 +313,103 @@ test("a server that's down isn't a refused password", function()
 	local env = load("enUS");
 	equal(env.AccountLogin_IsLoginRefused("OKAY", env.LOGIN_SERVER_DOWN), false, "refused");
 	equal(env.AccountLogin_IsLoginRefused(nil, 3), false, "refused");
+end)
+
+-- Automatic login
+
+test("starting the automatic login shows the countdown", function()
+	local env = load("enUS");
+	env.AccountLoginAutoLoginStatus.shown = false;
+	env.AccountLogin_StartAutoLogin("Main");
+	equal(env.GlueDialog.which, "WLS_AUTO_LOGIN", "dialog");
+	equal(env.dialogText, string.format(env.AUTO_LOGIN_STATUS, "Main", 3), "dialog text");
+	equal(env.AccountLoginAutoLoginStatus:IsShown(), true, "pending login");
+end)
+
+test("the countdown updates the dialog only when the seconds change", function()
+	local env = load("enUS");
+	local status = env.AccountLoginAutoLoginStatus;
+	env.AccountLogin_StartAutoLogin("Main");
+	env.AccountLogin_AutoLoginOnUpdate(status, 0.5);
+	env.AccountLogin_AutoLoginOnUpdate(status, 0.4);
+	equal(env.GlueDialogText.calls, 0, "updates");
+	env.AccountLogin_AutoLoginOnUpdate(status, 0.2);
+	equal(env.GlueDialogText.calls, 1, "updates");
+	equal(env.GlueDialogText.text, string.format(env.AUTO_LOGIN_STATUS, "Main", 2), "dialog text");
+end)
+
+test("the login runs once when the countdown ends", function()
+	local env = load("enUS");
+	local status = env.AccountLoginAutoLoginStatus;
+	env.AccountLogin_StartAutoLogin("Main");
+	env.AccountLogin_AutoLoginOnUpdate(status, 2);
+	env.AccountLogin_AutoLoginOnUpdate(status, 1);
+	equal(env.loginCalls, 1, "login calls");
+	equal(status.shown, false, "pending login");
+end)
+
+test("holding Shift cancels the automatic login", function()
+	local env = load("enUS");
+	env.AccountLogin_StartAutoLogin("Main");
+	env.shiftKeyDown = true;
+	env.AccountLogin_AutoLoginOnUpdate(env.AccountLoginAutoLoginStatus, 0.1);
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env.loginCalls, 0, "login calls");
+end)
+
+test("closing the dialog cancels the automatic login", function()
+	local env = load("enUS");
+	env.AccountLogin_StartAutoLogin("Main");
+	env.GlueDialog.shown = false;
+	env.AccountLogin_AutoLoginOnUpdate(env.AccountLoginAutoLoginStatus, 0.1);
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env.loginCalls, 0, "login calls");
+	local env2 = load("enUS");
+	env2.AccountLogin_StartAutoLogin("Main");
+	env2.GlueDialog.which = "WLS_SOMETHING_ELSE";
+	env2.AccountLogin_AutoLoginOnUpdate(env2.AccountLoginAutoLoginStatus, 0.1);
+	equal(env2.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env2.loginCalls, 0, "login calls");
+end)
+
+test("the login waits behind the terms or a hidden login screen", function()
+	local env = load("enUS");
+	env.AccountLogin_StartAutoLogin("Main");
+	env.TOSFrame.shown = true;
+	env.AccountLogin_AutoLoginOnUpdate(env.AccountLoginAutoLoginStatus, 3);
+	equal(env.loginCalls, 0, "login calls");
+	local env2 = load("enUS");
+	env2.AccountLogin_StartAutoLogin("Main");
+	env2.AccountLoginUI.shown = false;
+	env2.AccountLogin_AutoLoginOnUpdate(env2.AccountLoginAutoLoginStatus, 3);
+	equal(env2.loginCalls, 0, "login calls");
+end)
+
+test("the dialog buttons log in and cancel", function()
+	local env = load("enUS");
+	env.AccountLogin_StartAutoLogin("Main");
+	local dialog = env.GlueDialogTypes["WLS_AUTO_LOGIN"];
+	equal(dialog.button1, env.LOGIN, "login button");
+	equal(dialog.button2, env.CANCEL, "cancel button");
+	dialog.OnAccept();
+	equal(env.loginCalls, 1, "login calls");
+	local env2 = load("enUS");
+	env2.AccountLogin_StartAutoLogin("Main");
+	env2.GlueDialogTypes["WLS_AUTO_LOGIN"].OnCancel();
+	equal(env2.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env2.loginCalls, 0, "login calls");
+end)
+
+test("hiding the status frame closes only the automatic login dialog", function()
+	local env = load("enUS");
+	env.AccountLogin_StartAutoLogin("Main");
+	env.AccountLogin_AutoLoginOnHide(env.AccountLoginAutoLoginStatus);
+	equal(env.GlueDialog.shown, false, "dialog");
+	local env2 = load("enUS");
+	env2.AccountLogin_StartAutoLogin("Main");
+	env2.GlueDialog.which = "WLS_SOMETHING_ELSE";
+	env2.AccountLogin_AutoLoginOnHide(env2.AccountLoginAutoLoginStatus);
+	equal(env2.GlueDialog.shown, true, "dialog");
 end)
 
 -- Background
