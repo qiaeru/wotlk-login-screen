@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-08
+
 ### Fixed
 
 - When the login screen comes back after the terms of use or the survey, the cursor goes to the password field whenever the account name is filled in, not only for the account used last.
