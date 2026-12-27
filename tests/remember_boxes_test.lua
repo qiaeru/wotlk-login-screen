@@ -538,6 +538,43 @@ test("checking auto-login waits for the next launch", function()
 	end
 end)
 
+test("the automatic login waits until the terms are accepted", function()
+	local env = loadScreen("WLS1|A=a,Main,hunter2", "Main");
+	env.tosAccepted = false;
+	env.show();
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+end)
+
+test("a refusal undoes the login in progress only", function()
+	local env = loadScreen("WLS1|A=,Main,hunter2", "Main");
+	env.show();
+	env.AccountLogin_OnEvent("OPEN_STATUS_DIALOG", "OKAY", env.LOGIN_UNKNOWN_ACCOUNT);
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value without a login");
+	env.AccountLogin_Login();
+	env.AccountLogin_OnEvent("UPDATE_STATUS_DIALOG", env.LOGIN_SERVER_DOWN);
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value with the server down");
+	env.AccountLogin_OnEvent("OPEN_STATUS_DIALOG", "OKAY", env.LOGIN_UNKNOWN_ACCOUNT);
+	equal(env.saved, "WLS1|A=,Main,", "saved value after the refusal");
+end)
+
+test("logging in without a name saves nothing", function()
+	local env = loadScreen("WLS1|A=,Main,hunter2", "Main");
+	env.AccountLogin_Login();
+	equal(env.sent, "/", "login sent");
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value");
+	equal(env.accountName, "Main", "saved account name");
+end)
+
+test("ignores saved data it can't read", function()
+	for _, saved in ipairs({ "!Main|Alt|", "WLS1", "WLS10|A=,Main,", "WLS1|A=Main|A=,,x|A=a,Main|X=1|D=|L=random" }) do
+		local env = load("enUS", saved);
+		equal(#env.AccountLogin_GetSavedAccounts(), 0, "accounts in " .. saved);
+		equal(env.AccountLogin_ChooseBackground(), "wotlk", "background in " .. saved);
+	end
+	local env = load("enUS", "WLS1|A=broken|A=,Main,hunter2");
+	equal(env.AccountLogin_GetSavedAccounts()[1].name, "Main", "account after a broken one");
+end)
+
 -- Background
 
 test("random never shows the same background twice in a row", function()
