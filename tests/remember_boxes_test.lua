@@ -330,6 +330,19 @@ end)
 
 -- Automatic login
 
+test("typing a password cancels the automatic login", function()
+	local env = load("enUS", "WLS1|A=a,Main,hunter2", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLogin_StartAutoLogin("Main");
+	env.AccountLogin_AutoLoginOnUpdate(env.AccountLoginAutoLoginStatus, 1);
+	equal(env.AccountLoginAutoLoginStatus.shown, true, "pending login");
+	env.AccountLoginPasswordEdit:SetText("hunter2h");
+	env.AccountLogin_AutoLoginOnUpdate(env.AccountLoginAutoLoginStatus, 3);
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	equal(env.GlueDialog.shown, false, "dialog");
+	equal(env.loginCalls, 0, "login calls");
+end)
+
 test("starting the automatic login shows the countdown", function()
 	local env = load("enUS");
 	env.AccountLoginAutoLoginStatus.shown = false;

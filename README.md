@@ -20,7 +20,7 @@ Only one account logs in automatically, so checking the box for one account unch
 
 ### Automatic login
 
-While the automatic login waits, the dialog box that later says "Connecting" names the account and counts down the seconds. Login or Enter logs in at once. Cancel, Escape, or Shift keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
+While the automatic login waits, the dialog box that later says "Connecting" names the account and counts down the seconds. Login or Enter logs in at once. Cancel, Escape, Shift, or typing in the password field keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
 
 If the server refuses the password, the login screen forgets it and turns the automatic login off, so the next launch doesn't try the same wrong password again. Some servers lock an account after a few failed logins.
 

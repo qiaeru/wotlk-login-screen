@@ -465,6 +465,7 @@ function AccountLogin_StartAutoLogin(name)
 	};
 	local status = AccountLoginAutoLoginStatus;
 	status.name = name;
+	status.secret = toSecret(AccountLoginPasswordEdit:GetText());
 	status.remaining = AUTO_LOGIN_DELAY;
 	status.seconds = math.ceil(AUTO_LOGIN_DELAY);
 	GlueDialog_Show(AUTO_LOGIN_DIALOG, string.format(AUTO_LOGIN_STATUS, name, status.seconds));
@@ -472,7 +473,9 @@ function AccountLogin_StartAutoLogin(name)
 end
 
 function AccountLogin_AutoLoginOnUpdate(self, elapsed)
-	if ( not isAutoLoginDialogShown() or (IsShiftKeyDown and IsShiftKeyDown()) ) then
+	-- Typing in the password field cancels too: a half-typed password would be sent
+	local typed = toSecret(AccountLoginPasswordEdit:GetText()) ~= self.secret;
+	if ( typed or not isAutoLoginDialogShown() or (IsShiftKeyDown and IsShiftKeyDown()) ) then
 		self:Hide();
 		return;
 	end
