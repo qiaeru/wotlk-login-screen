@@ -261,6 +261,19 @@ test("unchecking the account name forgets that account only", function()
 	equal(env.accountName, "", "saved account name");
 end)
 
+test("unchecking the account name forgets a name saved by the stock login screen", function()
+	local env = load("enUS", "", "Main");
+	env.AccountLoginAccountEdit:SetText("Main");
+	env.AccountLoginSaveAccountName.checked = true;
+	click(env, "AccountLoginSaveAccountName");
+	equal(env.accountName, "", "saved account name");
+	local env2 = load("enUS", "", "Main");
+	env2.AccountLoginAccountEdit:SetText("Other");
+	env2.AccountLoginSaveAccountName.checked = true;
+	click(env2, "AccountLoginSaveAccountName");
+	equal(env2.accountName, "Main", "another saved account name");
+end)
+
 -- The history's newest line comes first under Up, so it's the last one in the list.
 test("Up goes from the account in the field to the next ones, then back to it", function()
 	local env = load("enUS", "WLS1|A=,Main,|A=,Alt,|A=,Third,", "Main");

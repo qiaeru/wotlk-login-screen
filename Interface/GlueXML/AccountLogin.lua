@@ -270,6 +270,13 @@ function AccountLogin_GetAutoLoginAccount()
 	return nil;
 end
 
+-- The client keeps one account name of its own, the last one used.
+local function clearSavedAccountName(name)
+	if ( string.upper(GetSavedAccountName() or "") == string.upper(name) ) then
+		SetSavedAccountName("");
+	end
+end
+
 -- The saved account whose name is in the name field, if any. The checkboxes show its settings.
 local shownAccount;
 
@@ -316,15 +323,18 @@ function AccountLogin_UpdateRememberBoxes(clicked)
 		AccountLoginAutoLoginStatus:Hide();
 	end
 
+	local remember = AccountLoginSaveAccountName:GetChecked();
+	if ( not remember ) then
+		-- Even without a saved account: the name may come from the stock login screen
+		clearSavedAccountName(AccountLoginAccountEdit:GetText());
+	end
+
 	local account = shownAccount;
 	if ( not account ) then
 		return;
 	end
-	if ( not AccountLoginSaveAccountName:GetChecked() ) then
+	if ( not remember ) then
 		AccountLogin_ForgetAccount(account.name);
-		if ( string.upper(GetSavedAccountName() or "") == string.upper(account.name) ) then
-			SetSavedAccountName("");
-		end
 		shownAccount = nil;
 	else
 		if ( not AccountLoginSavePassword:GetChecked() ) then
@@ -416,9 +426,7 @@ function AccountLogin_RemoveSavedAccount(index)
 		return;
 	end
 	removeAccountAt(index);
-	if ( string.upper(GetSavedAccountName() or "") == string.upper(account.name) ) then
-		SetSavedAccountName("");
-	end
+	clearSavedAccountName(account.name);
 	if ( account == shownAccount ) then
 		shownAccount = nil;
 		AccountLoginSaveAccountName:SetChecked(false);

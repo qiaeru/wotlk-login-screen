@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Unchecking "Remember Account Name" also forgets a name saved by the original login screen or by 1.0.0.
+
 ## [1.1.1] - 2026-12-08
 
 ### Fixed
