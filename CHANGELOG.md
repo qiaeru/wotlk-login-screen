@@ -6,11 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The account that logs in automatically comes up only when the game starts. When you come back to the login screen later, the last account used is there instead.
+
 ### Fixed
 
 - Mistyping an account name no longer adds it to the list, pushes out the eighth account, or turns off another account's automatic login once the server refuses it.
 - Mistyping a password no longer erases the saved one.
 - Typing in the password field stops the automatic login, which used to send the half-typed password.
+- Checking "Log In Automatically" no longer logs you back in when you return to the login screen before restarting the game.
 - Unchecking "Remember Account Name" also forgets a name saved by the original login screen or by 1.0.0.
 
 ## [1.1.1] - 2026-12-08

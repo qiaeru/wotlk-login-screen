@@ -16,7 +16,7 @@ Each box needs the one above it. Checking "Log In Automatically" checks the othe
 
 Each account you log in with while "Remember Account Name" is checked joins a list of up to eight, the last one used first. The arrow at the right end of the account field opens the list, where a check marks the account shown: pick an account and its name, saved password, and checkboxes fill in. Typing a saved name does the same. In the account field, Up brings back the accounts after the one shown, one at a time, the way it brings back earlier lines in the chat, and Down goes the other way. The cross at the end of a row takes that account off the list, along with its password.
 
-Only one account logs in automatically, so checking the box for one account unchecks it for the others. That account comes up when the game starts, even if you last logged in with another one.
+Only one account logs in automatically, so checking the box for one account unchecks it for the others. That account comes up when the game starts, even if you last logged in with another one. When you come back to the login screen later, the last account used is there instead.
 
 ### Automatic login
 

@@ -728,9 +728,9 @@ function AccountLogin_OnShow(self)
 	-- Try to show the EULA or the TOS
 	AccountLogin_ShowUserAgreements();
 
-	-- The account that logs in automatically comes first, then the one used last
+	-- At launch, the account that logs in automatically comes first. Later, it's the one used last.
 	AccountLogin_LoadStore();
-	local autoLoginAccount = AccountLogin_GetAutoLoginAccount();
+	local autoLoginAccount = not autoLoginTried and AccountLogin_GetAutoLoginAccount();
 	local accountName = autoLoginAccount and autoLoginAccount.name or GetSavedAccountName() or "";
 	shownAccount = nil;
 	AccountLoginPasswordEdit:SetText("");
@@ -741,9 +741,11 @@ function AccountLogin_OnShow(self)
 	AccountLogin_FocusLoginField();
 
 	-- Only once per launch, so a failed login or a return to this screen doesn't loop
-	if ( autoLoginAccount and not autoLoginTried and TOSAccepted() ) then
+	if ( TOSAccepted() ) then
 		autoLoginTried = true;
-		AccountLogin_StartAutoLogin(autoLoginAccount.name);
+		if ( autoLoginAccount ) then
+			AccountLogin_StartAutoLogin(autoLoginAccount.name);
+		end
 	end
 
 	ACCOUNT_MSG_NUM_AVAILABLE = 0;
@@ -948,6 +950,7 @@ function AccountLogin_Login()
 	PlaySound("gsLogin");
 	local name, password = AccountLoginAccountEdit:GetText(), AccountLoginPasswordEdit:GetText();
 	loginAccountName = name;
+	autoLoginTried = true;
 	AccountLogin_RememberLogin(name, password);
 	AccountLogin_UpdateAccountList();
 	-- Last: it wipes the password string, see toSecret

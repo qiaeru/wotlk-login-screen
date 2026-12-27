@@ -4,11 +4,15 @@
 
 local SOURCE = "Interface/GlueXML/AccountLogin.lua";
 
-local function readHead()
+local function readSource()
 	local file = assert(io.open(SOURCE, "r"));
 	local source = file:read("*a");
 	file:close();
-	return assert(source:match("^(.-)\nfunction AccountLogin_OnLoad"), "AccountLogin_OnLoad not found");
+	return source;
+end
+
+local function readHead()
+	return assert(readSource():match("^(.-)\nfunction AccountLogin_OnLoad"), "AccountLogin_OnLoad not found");
 end
 
 local function checkbox(checked)
@@ -20,8 +24,8 @@ local function checkbox(checked)
 end
 
 -- Loads the top of AccountLogin.lua, where the new code lives, against stand-ins for the client.
--- saved is the accountList setting, accountName the saved account name.
-local function load(locale, saved, accountName)
+-- saved is the accountList setting, accountName the saved account name, source the code to run instead.
+local function load(locale, saved, accountName, source)
 	local env = {
 		string = string, math = math, table = table, select = select, ipairs = ipairs, pairs = pairs, type = type, tonumber = tonumber,
 		random = function(n) return n; end,
@@ -93,10 +97,32 @@ local function load(locale, saved, accountName)
 	env.loginCalls = 0;
 	env.AccountLogin_Login = function() env.loginCalls = env.loginCalls + 1; end;
 
-	local chunk = assert(loadstring(readHead(), "=" .. SOURCE));
+	local chunk = assert(loadstring(source or readHead(), "=" .. SOURCE));
 	setfenv(chunk, env);
 	chunk();
 	env.AccountLogin_LoadStore();
+	return env;
+end
+
+-- Loads the whole file, for the tests of AccountLogin_OnShow and AccountLogin_Login.
+local function loadScreen(saved, accountName)
+	local env = load("enUS", saved, accountName, readSource());
+	local function nothing() end
+	env.AccountLogin_UpdateAccountList = nothing;
+	env.AccountLogin_ShowUserAgreements = nothing;
+	env.PlayGlueMusic = nothing;
+	env.PlayGlueAmbience = nothing;
+	env.StopAllSFX = nothing;
+	env.GlueAmbienceTracks = {};
+	env.AccountLoginAccountList = { Hide = nothing };
+	env.AccountLoginBackgroundMenu = { Hide = nothing };
+	env.AccountLoginAccountEdit.SetFocus = function() env.focus = "name"; end
+	env.AccountLoginPasswordEdit.SetFocus = function() env.focus = "password"; end
+	env.TOSAccepted = function() return env.tosAccepted; end
+	env.tosAccepted = true;
+	env.DefaultServerLogin = function(name, password) env.sent = name .. "/" .. password; end
+	env.AccountLoginAutoLoginStatus.shown = false;
+	env.show = function() env.AccountLogin_OnShow({ SetSequence = nothing }); end
 	return env;
 end
 
@@ -475,6 +501,41 @@ test("hiding the status frame closes only the automatic login dialog", function(
 	env2.GlueDialog.which = "WLS_SOMETHING_ELSE";
 	env2.AccountLogin_AutoLoginOnHide(env2.AccountLoginAutoLoginStatus);
 	equal(env2.GlueDialog.shown, true, "dialog");
+end)
+
+-- The login screen as a whole
+
+test("the automatic account comes up at launch, then the last one used", function()
+	local env = loadScreen("WLS1|A=,Alt,|A=a,Main,hunter2", "Alt");
+	env.show();
+	equal(env.AccountLoginAccountEdit.text, "Main", "account at launch");
+	equal(boxes(env), "NPA", "boxes");
+	equal(env.focus, "password", "focus");
+	equal(env.AccountLoginAutoLoginStatus.shown, true, "pending login");
+	env.AccountLogin_OnHide();
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	env.show();
+	equal(env.AccountLoginAccountEdit.text, "Alt", "account on the way back");
+	equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+end)
+
+test("checking auto-login waits for the next launch", function()
+	for _, tosAccepted in ipairs({ true, false }) do
+		local env = loadScreen("", "");
+		env.tosAccepted = tosAccepted;
+		env.show();
+		equal(env.focus, "name", "focus");
+		env.tosAccepted = true;
+		env.AccountLoginAccountEdit:SetText("Main");
+		env.AccountLoginPasswordEdit:SetText("hunter2");
+		click(env, "AccountLoginAutoLogin");
+		env.AccountLogin_Login();
+		equal(env.sent, "Main/hunter2", "login sent");
+		equal(env.saved, "WLS1|A=a,Main,hunter2", "saved value");
+		env.AccountLogin_OnHide();
+		env.show();
+		equal(env.AccountLoginAutoLoginStatus.shown, false, "pending login");
+	end
 end)
 
 -- Background
