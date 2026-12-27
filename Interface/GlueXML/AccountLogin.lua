@@ -280,6 +280,13 @@ end
 -- The saved account whose name is in the name field, if any. The checkboxes show its settings.
 local shownAccount;
 
+local function showAccountSettings(account)
+	AccountLoginSaveAccountName:SetChecked(1);
+	AccountLoginSavePassword:SetChecked(hasPassword(account) and 1 or false);
+	AccountLoginAutoLogin:SetChecked(account.auto and 1 or false);
+	AccountLoginPasswordEdit:SetText(AccountLogin_GetPassword(account));
+end
+
 function AccountLogin_OnAccountNameChanged()
 	local account = findAccount(AccountLoginAccountEdit:GetText());
 	if ( account == shownAccount ) then
@@ -292,10 +299,7 @@ function AccountLogin_OnAccountNameChanged()
 	shownAccount = account;
 	AccountLoginAutoLoginStatus:Hide();
 	if ( account ) then
-		AccountLoginSaveAccountName:SetChecked(1);
-		AccountLoginSavePassword:SetChecked(hasPassword(account) and 1 or false);
-		AccountLoginAutoLogin:SetChecked(account.auto and 1 or false);
-		AccountLoginPasswordEdit:SetText(AccountLogin_GetPassword(account));
+		showAccountSettings(account);
 	else
 		AccountLoginSavePassword:SetChecked(false);
 		AccountLoginAutoLogin:SetChecked(false);
@@ -346,12 +350,25 @@ function AccountLogin_UpdateRememberBoxes(clicked)
 	AccountLogin_UpdateAccountList();
 end
 
+-- The saved accounts and account name as they were before the login in progress.
+local beforeLogin;
+
+local function copyAccounts()
+	local copy = {};
+	for index, account in ipairs(store.accounts) do
+		copy[index] = { name = account.name, secret = account.secret, auto = account.auto };
+	end
+	return copy;
+end
+
 -- Saves what the checkboxes ask for when the login starts, before DefaultServerLogin wipes the password.
--- The server hasn't answered yet: if it refuses the password, AccountLogin_OnLoginRefused takes it back.
+-- The server hasn't answered yet: if it refuses the login, AccountLogin_OnLoginRefused undoes this.
 function AccountLogin_RememberLogin(name, password)
+	beforeLogin = nil;
 	if ( name == "" ) then
 		return;
 	end
+	beforeLogin = { accounts = copyAccounts(), accountName = GetSavedAccountName() or "" };
 	if ( AccountLoginSaveAccountName:GetChecked() ) then
 		SetSavedAccountName(name);
 		local account = AccountLogin_RememberAccount(name);
@@ -387,21 +404,35 @@ end
 -- The account name of the login in progress, until the screen closes.
 local loginAccountName;
 
--- A refused password is forgotten, so the next launch doesn't try it again:
--- servers that lock an account after a few failed logins would end up locking it.
+-- A refused login leaves the saved accounts as they were, so a typing mistake in the name or the
+-- password costs nothing. If the refused password is the saved one, it's forgotten, so the next launch
+-- doesn't try it again: servers that lock an account after a few failed logins would end up locking it.
 function AccountLogin_OnLoginRefused(name)
-	local account = findAccount(name);
-	if ( not account or not hasPassword(account) ) then
+	if ( not beforeLogin ) then
 		return;
 	end
-	account.secret = "";
-	account.auto = false;
+	local refused = findAccount(name);
+	local refusedSecret = refused and refused.secret or "";
+	store.accounts = beforeLogin.accounts;
+	SetSavedAccountName(beforeLogin.accountName);
+	beforeLogin = nil;
+
+	local account = findAccount(name);
+	local hadPassword = account and hasPassword(account);
+	if ( hadPassword and account.secret == refusedSecret ) then
+		account.secret = "";
+		account.auto = false;
+	end
 	AccountLogin_SaveStore();
-	if ( account == shownAccount ) then
-		AccountLoginSavePassword:SetChecked(false);
-		AccountLoginAutoLogin:SetChecked(false);
+
+	shownAccount = findAccount(AccountLoginAccountEdit:GetText());
+	if ( hadPassword and account == shownAccount ) then
+		showAccountSettings(account);
+	elseif ( refusedSecret ~= "" ) then
+		-- The checkboxes stay as they are, for the next try
 		AccountLoginPasswordEdit:SetText("");
 	end
+	AccountLogin_UpdateAccountList();
 end
 
 -- A focused edit box keeps Up and Down to itself: its OnKeyDown never sees them, and the 3.3.5a client
@@ -729,6 +760,7 @@ function AccountLogin_OnHide(self)
 	AccountLoginAccountList:Hide();
 	AccountLoginBackgroundMenu:Hide();
 	loginAccountName = nil;
+	beforeLogin = nil;
 end
 
 function AccountLogin_FocusPassword()

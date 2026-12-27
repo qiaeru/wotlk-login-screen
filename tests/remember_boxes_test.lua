@@ -1,4 +1,4 @@
--- Tests for the saved accounts, the linked checkboxes, the refused password, the automatic login, the background choice, and the labels.
+-- Tests for the saved accounts, the linked checkboxes, refused logins, the automatic login, the background choice, and the labels.
 -- Runs outside the game with Lua 5.1 or LuaJIT, from the repo root:
 --   lua5.1 tests/remember_boxes_test.lua
 
@@ -326,6 +326,45 @@ test("a server that's down isn't a refused password", function()
 	local env = load("enUS");
 	equal(env.AccountLogin_IsLoginRefused("OKAY", env.LOGIN_SERVER_DOWN), false, "refused");
 	equal(env.AccountLogin_IsLoginRefused(nil, 3), false, "refused");
+end)
+
+test("a mistyped account name leaves the saved accounts as they were", function()
+	local saved = "WLS1|A=a,Main,hunter2";
+	for i = 2, 8 do
+		saved = saved .. "|A=,Alt" .. i .. ",secret" .. i;
+	end
+	for _, checked in ipairs({ "NPA", "N--", "---" }) do
+		local env = load("enUS", saved, "Main");
+		login(env, "Mian", "hunter2", checked);
+		env.AccountLogin_OnLoginRefused("Mian");
+		equal(env.saved, saved, "saved value");
+		equal(env.accountName, "Main", "saved account name");
+		equal(boxes(env), checked, "boxes");
+	end
+end)
+
+test("a mistyped password brings the saved one back", function()
+	local env = load("enUS", "WLS1|A=,Alt,|A=a,Main,hunter2", "Alt");
+	login(env, "Main", "hunter3", "NPA");
+	env.AccountLogin_OnLoginRefused("Main");
+	equal(env.saved, "WLS1|A=,Alt,|A=a,Main,hunter2", "saved value");
+	equal(env.AccountLoginPasswordEdit.text, "hunter2", "password");
+	equal(boxes(env), "NPA", "boxes");
+	-- The saved one is refused in turn
+	login(env, "Main", "hunter2", "NPA");
+	env.AccountLogin_OnLoginRefused("Main");
+	equal(env.saved, "WLS1|A=,Alt,|A=,Main,", "saved value");
+end)
+
+test("a refused first password isn't saved, and the boxes stay checked for the next try", function()
+	local env = load("enUS", "WLS1|A=,Main,", "Main");
+	login(env, "Main", "hunter3", "NP-");
+	env.AccountLogin_OnLoginRefused("Main");
+	equal(env.saved, "WLS1|A=,Main,", "saved value");
+	equal(env.AccountLoginPasswordEdit.text, "", "password");
+	equal(boxes(env), "NP-", "boxes");
+	login(env, "Main", "hunter2", boxes(env));
+	equal(env.saved, "WLS1|A=,Main,hunter2", "saved value after the next try");
 end)
 
 -- Automatic login

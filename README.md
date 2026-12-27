@@ -22,7 +22,7 @@ Only one account logs in automatically, so checking the box for one account unch
 
 While the automatic login waits, the dialog box that later says "Connecting" names the account and counts down the seconds. Login or Enter logs in at once. Cancel, Escape, Shift, or typing in the password field keeps you on the login screen this time, and the box stays checked for the next launch. The game tries only once per launch, so a server that's down can't send it into a loop.
 
-If the server refuses the password, the login screen forgets it and turns the automatic login off, so the next launch doesn't try the same wrong password again. Some servers lock an account after a few failed logins.
+If the server refuses your saved password, the login screen forgets it and turns the automatic login off, so the next launch doesn't try the same wrong password again. Some servers lock an account after a few failed logins. If you mistyped the account name or the password, your saved accounts stay as they were.
 
 To wait longer or shorter than three seconds, change `AUTO_LOGIN_DELAY` near the top of `Data/Interface/GlueXML/AccountLogin.lua`.
 
@@ -68,7 +68,7 @@ ruff check
 ruff format --check
 ```
 
-The Python script copies the Lua embedded in the XML into `build/` with the XML's line numbers, so luacheck lints it along with `AccountLogin.lua`. The client's globals are listed once, in `.luarc.json`, which both luacheck and your editor's Lua language server read. The tests cover the saved accounts, the linked checkboxes, the refused password, the automatic login, the background choice, and the labels; LuaJIT runs them too. `tests/schema/UI.xsd` is Blizzard's UI schema for 3.3.5a.
+The Python script copies the Lua embedded in the XML into `build/` with the XML's line numbers, so luacheck lints it along with `AccountLogin.lua`. The client's globals are listed once, in `.luarc.json`, which both luacheck and your editor's Lua language server read. The tests cover the saved accounts, the linked checkboxes, refused logins, the automatic login, the background choice, and the labels; LuaJIT runs them too. `tests/schema/UI.xsd` is Blizzard's UI schema for 3.3.5a.
 
 `./package.sh 1.0.0` builds the release zip from the `v1.0.0` tag. Pushing a `v*` tag runs the checks, then publishes the release with that zip and the matching section of the CHANGELOG. Dependabot keeps the GitHub Actions up to date, but not the Ruff version that `ci.yml` pins.
 

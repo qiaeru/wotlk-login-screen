@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Mistyping an account name no longer adds it to the list, pushes out the eighth account, or turns off another account's automatic login once the server refuses it.
+- Mistyping a password no longer erases the saved one.
 - Typing in the password field stops the automatic login, which used to send the half-typed password.
 - Unchecking "Remember Account Name" also forgets a name saved by the original login screen or by 1.0.0.
 
